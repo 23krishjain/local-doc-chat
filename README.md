@@ -185,6 +185,23 @@ is already about 1 ms at this size, so HNSW saves little here; its advantage
 would matter at much larger sizes, which were not tested. HNSW rebuilds the
 graph on every open (about 1.2 s here) and every add or delete.
 
+## Grounded generation with a quote check (not yet run against a real model)
+
+`docchat/generate.py` builds a prompt from retrieved passages, calls a local
+Ollama chat model (loopback endpoints only, bounded response), and requires JSON
+claims that each carry a quote and a passage number. Code then checks every quote
+against that passage and keeps only verified claims; invented, altered, short or
+mis-sourced quotes are dropped, and an empty claim list is an abstention.
+`python -m docchat.generate PDF "question" --model NAME` runs retrieval
+(hybrid) plus generation.
+
+Tested with scripted model outputs and a fake local HTTP server (17 tests):
+verification rules, malformed output, client request shape, size cap, loopback
+refusal and retrieval-to-prompt wiring. **No real language model has been run
+through it here (no Ollama in the build environment), so answer quality and
+faithfulness rates are unmeasured.** A verified quote proves the words exist in
+the passage, not that the claim follows from them. Not wired into the web UI/API.
+
 ## Verification
 
 ```sh
@@ -194,7 +211,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **163 tests** (one needs a cached reranker model and is skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **180 tests** (one needs a cached reranker model and is skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI
