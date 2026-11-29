@@ -202,6 +202,23 @@ through it here (no Ollama in the build environment), so answer quality and
 faithfulness rates are unmeasured.** A verified quote proves the words exist in
 the passage, not that the claim follows from them. Not wired into the web UI/API.
 
+## Tool-calling agent loop (hand-written, no framework)
+
+`docchat/agent.py`: each step a local model returns one JSON action
+(`search_documents`, `read_page`, `finish`). Code validates it, runs the tool and
+feeds the result back. Limits: at most 6 steps (configurable 1 to 20), two
+invalid outputs tolerated, repeated identical calls not re-run, unknown tools
+refused. `finish` claims go through the same verbatim-quote check as
+`docchat/generate.py`, against only passages the tools returned, and every step
+is recorded in a trace. `python -m docchat.agent PDF "question" --model NAME`.
+
+Tested with scripted model outputs (14 tests) and one test over the real MiniLM
+index and sample PDF (runs when `DOCCHAT_MODEL_CACHE` is set; skipped
+otherwise). **No real language model has driven it**, so tool-choice quality and
+answer faithfulness are unmeasured. This is a plain loop, not LangChain,
+LangGraph or LlamaIndex, and it has no memory across questions, planning or
+multiple agents. Not wired into the web UI/API.
+
 ## Verification
 
 ```sh
@@ -211,7 +228,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **180 tests** (one needs a cached reranker model and is skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **195 tests** (two need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI
