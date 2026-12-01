@@ -86,7 +86,7 @@ API on `127.0.0.1:8000`:
 | GET | `/health` | Liveness only, not model readiness |
 | GET | `/documents` | Hashes, page/chunk counts, no-text/OCR page metadata |
 | POST | `/documents` | Raw PDF bytes and correct Content-Length; 201 add metadata |
-| POST | `/ask` | JSON question (1-2000 nonblank chars), strict integer k (1-20, default 3) |
+| POST | `/ask` | JSON question (1-2000 nonblank chars), strict integer k (1-20, default 3), optional `method` (`dense` default, `bm25`, `hybrid`) and boolean `rerank` (default false; loads the cross-encoder on first use) |
 
 ```sh
 curl -X POST http://127.0.0.1:8000/documents --data-binary @samples/policy.pdf
@@ -130,6 +130,19 @@ PDF bytes -> bounded text extraction -> optional OCR of textless pages
   physical 1-based PDF pages, which may differ from printed page labels.
 - Quote fidelity and provenance do not prove the quote answers the question
   or that its contents are true. Open the original and check it.
+
+### Retrieval options in the API (Day 15)
+
+`POST /ask` now accepts `method` and `rerank` (also `Library.ask(..., method=, rerank=)`).
+The defaults are the old behaviour, so existing callers are unchanged. The response
+echoes the options used. Important caveat: the abstention gate still compares the
+**dense cosine** of the top-ranked passage to `min_score`. After hybrid or rerank
+ordering, a lexically strong passage with low cosine can sit first and cause an
+abstention; the threshold was tuned for dense ranking only and has not been
+re-tuned for the other modes. The browser UI still uses the default dense path and
+the vector store, generation and agent modules are still not wired into the API or UI.
+Tested with stub models and, when `DOCCHAT_MODEL_CACHE` is set, one end-to-end HTTP
+test with the real MiniLM and cross-encoder on `samples/policy.pdf`.
 
 ## Hybrid retrieval (BM25 + dense, reciprocal rank fusion)
 
@@ -228,7 +241,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **195 tests** (two need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **201 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI

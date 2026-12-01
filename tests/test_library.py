@@ -81,6 +81,44 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(out['citations'][0]['source_sha256'], self.sha_b)
         self.assertEqual(out['citations'][0]['text'], self.text_b)
 
+    def test_ask_hybrid_and_rerank_options(self):
+        class Reverse:
+            """Scores the 'alpha' passage higher regardless of embeddings."""
+            calls = []
+
+            def scores(self, query, passages):
+                Reverse.calls.append((query, list(passages)))
+                return [1.0 if 'alpha' in p else 0.0 for p in passages]
+        lib = Library(self.store, embedder=self.embedder, reranker=Reverse())
+        lib.add_bytes(self.alpha)
+        lib.add_bytes(self.beta)
+        plain = lib.ask('q', 0.0, k=2)
+        self.assertEqual((plain['method'], plain['rerank']), ('dense', False))
+        self.assertEqual(plain['citations'][0]['source_sha256'], self.sha_b)
+        self.assertEqual(Reverse.calls, [])
+        reranked = lib.ask('q', 0.0, k=2, rerank=True)
+        self.assertTrue(reranked['rerank'])
+        self.assertEqual(reranked['citations'][0]['source_sha256'], self.sha_a)
+        self.assertEqual(len(Reverse.calls[0][1]), 2)
+        # Dense prefers beta for this query vector; the word 'alpha' only matches
+        # document alpha lexically, so hybrid fusion should surface alpha first.
+        self.embedder.table['alpha'] = [0.0, 1.0]
+        self.assertEqual(lib.ask('alpha', 0.0, k=2)['citations'][0]['source_sha256'], self.sha_b)
+        hybrid = lib.ask('alpha', 0.0, k=2, method='hybrid')
+        self.assertEqual(hybrid['method'], 'hybrid')
+        self.assertEqual(hybrid['citations'][0]['source_sha256'], self.sha_a)
+
+    def test_ask_option_validation(self):
+        lib = self.library()
+        lib.add_bytes(self.alpha)
+        for kwargs in ({'method': 'fuzzy'}, {'rerank': 'yes'}, {'rerank': 1}):
+            with self.assertRaises(ValueError):
+                lib.ask('q', 0.5, **kwargs)
+
+    def test_empty_library_with_rerank_does_not_load_a_model(self):
+        out = self.library().ask('q', 0.5, rerank=True)
+        self.assertEqual(out['status'], 'insufficient_evidence')
+
     def test_abstains_with_per_document_provenance(self):
         lib = self.library()
         lib.add_bytes(self.alpha)

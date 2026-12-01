@@ -12,6 +12,7 @@ Run with: python -m docchat.api --library .docchat-library [--port 8000]
 import argparse
 import sys
 import threading
+from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -32,6 +33,8 @@ class AskRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra='forbid')
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     k: int = Field(default=3, ge=1, le=20)
+    method: Literal['dense', 'bm25', 'hybrid'] = 'dense'
+    rerank: bool = False
 
     @field_validator('question')
     @classmethod
@@ -107,7 +110,8 @@ def create_app(library, min_score=DEFAULT_MIN_SCORE, max_bytes=MAX_PDF_BYTES):
     def ask(payload: AskRequest):
         with lock:
             return library.ask(payload.question, min_score=threshold,
-                               k=payload.k)
+                               k=payload.k, method=payload.method,
+                               rerank=payload.rerank)
 
     return app
 

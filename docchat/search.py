@@ -74,9 +74,11 @@ class Index:
         if any(len(v) != self.dimension for v in self.vectors):
             raise ValueError('embedding dimensions must match')
 
-    def search(self, question, k=3, method='dense'):
+    def search(self, question, k=3, method='dense', rerank=None, rerank_depth=30):
         """method: 'dense' (default, unchanged), 'bm25' or 'hybrid' (RRF). Scores
-        reported for non-dense methods are still the dense cosine of that chunk."""
+        reported for non-dense methods are still the dense cosine of that chunk.
+        rerank: optional scorer(question, passages) -> scores; reorders the first
+        rerank_depth candidates of `method` (see docchat.rerank), then k are kept."""
         if not question.strip():
             raise ValueError('question must not be blank')
         if type(k) is not int or not 1 <= k <= 20:
@@ -97,6 +99,13 @@ class Index:
             if getattr(self, '_ranker', None) is None:
                 self._ranker = HybridRanker([c.text for c in self.chunks], self.vectors)
             ranked = [(i, self.vectors[i]) for i in self._ranker.order(question, query, method, depth=max(k, 100))]
+        if rerank is not None:
+            if type(rerank_depth) is not int or not k <= rerank_depth <= 100:
+                raise ValueError('rerank_depth must be an integer from k to 100')
+            from .rerank import rerank as rerank_order
+            pool = ranked[:rerank_depth]
+            order = rerank_order(question, [(i, self.chunks[i].text) for i, _ in pool], rerank)
+            ranked = [(i, self.vectors[i]) for i in order]
         result = []
         for i, v in ranked[:k]:
             c = self.chunks[i]

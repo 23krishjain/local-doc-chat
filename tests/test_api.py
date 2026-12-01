@@ -28,14 +28,14 @@ class StubLibrary:
                           'chunks': 4, 'no_text_pages': []})
         return meta
 
-    def ask(self, question, min_score=0.34, k=3):
+    def ask(self, question, min_score=0.34, k=3, method='dense', rerank=False):
         if question == 'explode':
             raise RuntimeError('model blew up')
         if question == 'corrupt':
             raise DocumentError('corrupt cache file deadbeef: re-add it')
         return {'status': 'answered', 'question': question,
                 'documents': len(self.docs), 'min_score': min_score,
-                'k': k, 'citations': []}
+                'k': k, 'method': method, 'rerank': rerank, 'citations': []}
 
 
 class ApiTests(unittest.TestCase):
@@ -91,6 +91,18 @@ class ApiTests(unittest.TestCase):
         payload = response.json()
         self.assertEqual(payload['question'], 'refund?')
         self.assertEqual(payload['k'], 3)
+
+    def test_ask_retrieval_options_pass_through(self):
+        response = self.client.post('/ask', json={'question': 'refund?', 'method': 'hybrid', 'rerank': True})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.json()['method'], response.json()['rerank']), ('hybrid', True))
+        default = self.client.post('/ask', json={'question': 'refund?'}).json()
+        self.assertEqual((default['method'], default['rerank']), ('dense', False))
+
+    def test_ask_rejects_bad_retrieval_options(self):
+        for body in ({'method': 'fuzzy'}, {'rerank': 'yes'}, {'rerank': 1}, {'method': None}):
+            response = self.client.post('/ask', json={'question': 'q', **body})
+            self.assertEqual(response.status_code, 422, body)
 
     def test_ask_with_k(self):
         response = self.client.post('/ask',

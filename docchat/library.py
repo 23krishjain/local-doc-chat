@@ -37,17 +37,24 @@ def check_hash(value):
 
 
 class Library:
-    def __init__(self, store_dir, embedder=None, cache_dir=None, offline=False, ocr=False):
+    def __init__(self, store_dir, embedder=None, cache_dir=None, offline=False, ocr=False, reranker=None):
         self.ocr = ocr
         self.store = Path(store_dir)
         self._embedder = embedder
         self.cache_dir = cache_dir
         self.offline = offline
+        self._reranker = reranker  # object with .scores(query, passages); default loads CrossEncoder lazily
 
     def embedder(self):
         if self._embedder is None:
             self._embedder = LocalEmbedder(self.cache_dir, self.offline)
         return self._embedder
+
+    def reranker(self):
+        if self._reranker is None:
+            from .rerank import CrossEncoder
+            self._reranker = CrossEncoder(self.cache_dir, self.offline)
+        return self._reranker
 
     def _path(self, sha):
         return self.store / (check_hash(sha) + '.json')
@@ -212,18 +219,23 @@ class Library:
                    and citation.score == m.score
                    and m.source == citation.source_sha256 for m in matches)
 
-    def ask(self, question, min_score=DEFAULT_MIN_SCORE, k=3):
+    def ask(self, question, min_score=DEFAULT_MIN_SCORE, k=3, method='dense', rerank=False):
         threshold = check_min_score(min_score)
         index = self.index()
         if index.chunks:
             index.embedder = self.embedder()
-        matches = index.search(question, k)
+        if method not in ('dense', 'bm25', 'hybrid'):
+            raise ValueError("method must be 'dense', 'bm25' or 'hybrid'")
+        if type(rerank) is not bool:
+            raise ValueError('rerank must be true or false')
+        scorer = self.reranker().scores if rerank and index.chunks else None
+        matches = index.search(question, k, method=method, rerank=scorer, rerank_depth=max(k, 30))
         answer = build_answer(question, matches, '', threshold)
         for citation in answer['citations']:
             if not self._bound(Citation(**citation), matches):
                 raise RuntimeError('internal citation failed validation')
         return {'documents': len(self.documents()), 'chunks': len(index.chunks),
-                **answer}
+                'method': method, 'rerank': rerank, **answer}
 
     def remove(self, sha):
         path = self._path(sha)  # validates before any filesystem use
