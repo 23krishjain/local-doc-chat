@@ -76,6 +76,13 @@ leaves your computer.</p>
 <pre id="docs" aria-live="polite">Loading...</pre>
 <h2>Ask the library</h2>
 <p><input type="text" id="q" maxlength="2000" placeholder="Question across all documents"></p>
+<p><label for="method">Retrieval:</label>
+<select id="method">
+<option value="dense" selected>dense (vector similarity)</option>
+<option value="bm25">bm25 (keyword)</option>
+<option value="hybrid">hybrid (dense + bm25)</option>
+</select>
+<label><input type="checkbox" id="rerank"> rerank top passages with the cross-encoder (slower)</label></p>
 <button id="ask">Ask</button>
 <pre id="out" aria-live="polite"></pre>
 <script>
@@ -114,7 +121,10 @@ document.getElementById('ask').addEventListener('click', async () => {
   if (!q.trim()) { out.textContent = 'Type a question.'; return; }
   out.textContent = 'Working...';
   try {
-    const r = await fetch('/library/ask?q=' + encodeURIComponent(q), {method: 'POST'});
+    const method = document.getElementById('method').value;
+    const rerank = document.getElementById('rerank').checked;
+    const r = await fetch('/library/ask?q=' + encodeURIComponent(q) +
+      '&method=' + method + '&rerank=' + rerank, {method: 'POST'});
     const data = await r.json();
     out.textContent = JSON.stringify(data, null, 2);
   } catch (e) { out.textContent = 'Request failed: ' + e; }
@@ -161,6 +171,9 @@ function renderResult(data) {
     line('p', 'Page ' + c.page + ' | characters ' + c.start + '-' + c.end +
       ' | similarity ' + c.score.toFixed(3));
     line('p', 'Document SHA-256: ' + c.source_sha256);
+  }
+  if ('method' in data) {
+    line('p', 'Retrieval: ' + data.method + (data.rerank ? ' + cross-encoder rerank' : ''));
   }
   line('p', 'Exact retrieved text, not a generated answer. Similarity is not confidence. OCR text may be wrong.');
 }
@@ -237,7 +250,10 @@ def make_handler(answer_func=None, library=None, max_bytes=MAX_PDF_BYTES,
 
         def do_POST(self):
             parsed = urlparse(self.path)
-            path, params = parsed.path, parse_qs(parsed.query)
+            # keep_blank_values: an explicit empty option is a client error,
+            # not the same as omitting it (which gets the default).
+            path, params = parsed.path, parse_qs(parsed.query,
+                                                 keep_blank_values=True)
             if not lib_mode and path == '/ask':
                 question = self._question(params)
                 if question is None:
@@ -284,9 +300,19 @@ def make_handler(answer_func=None, library=None, max_bytes=MAX_PDF_BYTES,
                 if not 1 <= k <= 20:
                     self._json(400, {'error': 'k must be an integer from 1 to 20'})
                     return
+                method = params.get('method', ['dense'])[0]
+                if method not in ('dense', 'bm25', 'hybrid'):
+                    self._json(400, {'error': "method must be 'dense', 'bm25' or 'hybrid'"})
+                    return
+                rerank_param = params.get('rerank', ['false'])[0]
+                if rerank_param not in ('true', 'false'):
+                    self._json(400, {'error': "rerank must be 'true' or 'false'"})
+                    return
+                rerank = rerank_param == 'true'
                 try:
                     with lock:
-                        result = library.ask(question, min_score=min_score, k=k)
+                        result = library.ask(question, min_score=min_score, k=k,
+                                             method=method, rerank=rerank)
                 except ImportError:
                     self._json(500, {'error': 'missing optional dependency'})
                     return

@@ -261,6 +261,9 @@ def main():
     p_ask.add_argument('question')
     p_ask.add_argument('--k', type=int, default=3)
     p_ask.add_argument('--min-score', type=float, default=DEFAULT_MIN_SCORE)
+    p_ask.add_argument('--method', choices=('dense', 'bm25', 'hybrid'), default='dense')
+    p_ask.add_argument('--rerank', action='store_true',
+                       help='Rerank top passages with the local cross-encoder (slower)')
     p_ask.add_argument('--cache-dir')
     p_ask.add_argument('--offline', action='store_true')
     p_rm = sub.add_parser('remove', help='Remove a document by its SHA-256')
@@ -282,7 +285,8 @@ def main():
             if not 1 <= args.k <= 20:
                 parser.error('k must be between 1 and 20')
             lib = Library(args.store, cache_dir=args.cache_dir, offline=args.offline)
-            out = lib.ask(args.question, args.min_score, args.k)
+            out = lib.ask(args.question, args.min_score, args.k,
+                          method=args.method, rerank=args.rerank)
         else:
             out = {'removed': Library(args.store).remove(args.sha256)}
     except (DocumentError, OSError, ValueError, RuntimeError, ImportError) as exc:

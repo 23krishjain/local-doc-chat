@@ -139,10 +139,21 @@ echoes the options used. Important caveat: the abstention gate still compares th
 **dense cosine** of the top-ranked passage to `min_score`. After hybrid or rerank
 ordering, a lexically strong passage with low cosine can sit first and cause an
 abstention; the threshold was tuned for dense ranking only and has not been
-re-tuned for the other modes. The browser UI still uses the default dense path and
-the vector store, generation and agent modules are still not wired into the API or UI.
+re-tuned for the other modes. The vector store, generation and agent modules are
+still not wired into the API or UI.
 Tested with stub models and, when `DOCCHAT_MODEL_CACHE` is set, one end-to-end HTTP
 test with the real MiniLM and cross-encoder on `samples/policy.pdf`.
+
+### Retrieval options in the browser UI and CLI (Day 16)
+
+The library web UI (`python -m docchat.web --library STORE`) now has a retrieval
+dropdown (`dense` default, `bm25`, `hybrid`) and a cross-encoder rerank checkbox,
+and the CLI ask takes `--method` and `--rerank`. The stdlib UI's
+`POST /library/ask` accepts `method` (`dense`/`bm25`/`hybrid`) and `rerank`
+(`true`/`false`) query parameters; an explicit empty or unknown value is a 400,
+not a silent default. The rendered answer names the retrieval mode used. The
+same dense-cosine abstention caveat from Day 15 applies to every non-default
+choice, and the checkbox labels reranking as slower.
 
 ## Hybrid retrieval (BM25 + dense, reciprocal rank fusion)
 
@@ -169,8 +180,8 @@ The last row re-scores the 30 hybrid candidates with a local cross-encoder
 eval with `--rerank`). Reading it honestly: reranking raised MRR (0.350 to 0.380)
 and recall@3/@5, but recall@1 did not move and recall@10 only matches BM25. With
 31 questions, a difference of one or two questions is noise. The set is small
-and author-labelled; it is not a general benchmark. Reranking is not wired into
-the web UI or API, and there is no generated-answer path yet.
+and author-labelled; it is not a general benchmark. There is no generated-answer
+path in the UI or API yet.
 
 ## Persistent vector store and HNSW index
 

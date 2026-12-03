@@ -99,12 +99,13 @@ class StubLibrary:
                           'chunks': 4, 'no_text_pages': []})
         return meta
 
-    def ask(self, question, min_score=0.34, k=3):
+    def ask(self, question, min_score=0.34, k=3, method='dense', rerank=False):
         if question == 'explode':
             raise RuntimeError('model blew up')
         return {'status': 'answered', 'question': question,
                 'documents': len(self.docs), 'chunks': 0,
-                'min_score': min_score, 'k': k, 'citations': []}
+                'min_score': min_score, 'k': k, 'method': method,
+                'rerank': rerank, 'citations': []}
 
 
 class ExplodingDocumentsLibrary(StubLibrary):
@@ -175,6 +176,36 @@ class LibraryWebTests(unittest.TestCase):
         payload = json.loads(data)
         self.assertEqual(payload['question'], 'refund?')
         self.assertEqual(payload['k'], 5)
+
+    def test_ask_method_and_rerank_passed_through(self):
+        port = self.start()
+        status, data = self.request(
+            port, 'POST', '/library/ask?q=refund%3F&method=hybrid&rerank=true')
+        self.assertEqual(status, 200)
+        payload = json.loads(data)
+        self.assertEqual((payload['method'], payload['rerank']), ('hybrid', True))
+        status, data = self.request(port, 'POST', '/library/ask?q=refund%3F')
+        self.assertEqual(status, 200)
+        payload = json.loads(data)
+        self.assertEqual((payload['method'], payload['rerank']), ('dense', False))
+
+    def test_ask_bad_method_or_rerank_400(self):
+        port = self.start()
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&method=fuzzy')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&method=')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&rerank=yes')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&rerank=1')[0], 400)
+
+    def test_library_page_has_retrieval_controls(self):
+        status, data = self.request(self.start(), 'GET', '/')
+        self.assertEqual(status, 200)
+        self.assertIn(b'id="method"', data)
+        self.assertIn(b'id="rerank"', data)
+        self.assertIn(b'value="hybrid"', data)
 
     def test_ask_blank_and_bad_k_400(self):
         port = self.start()
