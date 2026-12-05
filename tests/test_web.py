@@ -99,7 +99,8 @@ class StubLibrary:
                           'chunks': 4, 'no_text_pages': []})
         return meta
 
-    def ask(self, question, min_score=0.34, k=3, method='dense', rerank=False):
+    def ask(self, question, min_score=0.34, k=3, method='dense', rerank=False,
+            gate='cosine', ce_min_score=8.0):
         if question == 'explode':
             raise RuntimeError('model blew up')
         return {'status': 'answered', 'question': question,
@@ -199,6 +200,12 @@ class LibraryWebTests(unittest.TestCase):
             self.request(port, 'POST', '/library/ask?q=x&rerank=yes')[0], 400)
         self.assertEqual(
             self.request(port, 'POST', '/library/ask?q=x&rerank=1')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&gate=fuzzy')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&gate=')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&ce_min_score=high')[0], 400)
 
     def test_library_page_has_retrieval_controls(self):
         status, data = self.request(self.start(), 'GET', '/')

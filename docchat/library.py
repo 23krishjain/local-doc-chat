@@ -7,16 +7,18 @@ re-embedded. Cache files contain extracted text, so keep the store directory as
 private as the documents themselves. Local trusted inputs; not a server.
 """
 import argparse
+from dataclasses import asdict
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
 import sys
 import tempfile
 
-from .answer import (DEFAULT_MIN_SCORE, Citation, build_answer,
-                     check_min_score)
+from .answer import (DEFAULT_MIN_SCORE, DEFAULT_CE_MIN_SCORE, Citation,
+                     build_answer, check_min_score)
 from .pdf import Chunk, DocumentError, read_pdf, chunk_pages
 from .search import Index, LocalEmbedder, MODEL, unit
 
@@ -219,8 +221,16 @@ class Library:
                    and citation.score == m.score
                    and m.source == citation.source_sha256 for m in matches)
 
-    def ask(self, question, min_score=DEFAULT_MIN_SCORE, k=3, method='dense', rerank=False):
+    def ask(self, question, min_score=DEFAULT_MIN_SCORE, k=3, method='dense',
+            rerank=False, gate='cosine', ce_min_score=DEFAULT_CE_MIN_SCORE):
         threshold = check_min_score(min_score)
+        if gate not in ('cosine', 'ce'):
+            raise ValueError("gate must be 'cosine' or 'ce'")
+        if isinstance(ce_min_score, bool) or not isinstance(ce_min_score, (int, float)) \
+                or not math.isfinite(float(ce_min_score)):
+            raise ValueError('ce_min_score must be a finite number')
+        if gate == 'ce' and not rerank:
+            raise ValueError("gate 'ce' needs rerank=True so the cross-encoder runs")
         index = self.index()
         if index.chunks:
             index.embedder = self.embedder()
@@ -230,12 +240,28 @@ class Library:
             raise ValueError('rerank must be true or false')
         scorer = self.reranker().scores if rerank and index.chunks else None
         matches = index.search(question, k, method=method, rerank=scorer, rerank_depth=max(k, 30))
-        answer = build_answer(question, matches, '', threshold)
+        ce_score = None
+        if gate == 'ce' and matches:
+            ce_score = float(scorer(question, [matches[0].text])[0])
+            if ce_score < float(ce_min_score):
+                # Cross-encoder abstention: the dense-cosine gate is bypassed.
+                return {'documents': len(self.documents()), 'chunks': len(index.chunks),
+                        'method': method, 'rerank': rerank, 'gate': gate,
+                        'ce_score': ce_score, 'ce_min_score': float(ce_min_score),
+                        'status': 'insufficient_evidence', 'question': question,
+                        'citations': [],
+                        'nearest_evidence': [{**asdict(m), 'below_threshold': True}
+                                             for m in matches],
+                        'min_score': None}
+        answer = build_answer(question, matches, '', 0.0 if gate == 'ce' else threshold)
         for citation in answer['citations']:
             if not self._bound(Citation(**citation), matches):
                 raise RuntimeError('internal citation failed validation')
         return {'documents': len(self.documents()), 'chunks': len(index.chunks),
-                'method': method, 'rerank': rerank, **answer}
+                'method': method, 'rerank': rerank, 'gate': gate,
+                'ce_score': ce_score,
+                'ce_min_score': float(ce_min_score) if gate == 'ce' else None,
+                **answer}
 
     def remove(self, sha):
         path = self._path(sha)  # validates before any filesystem use
@@ -264,6 +290,9 @@ def main():
     p_ask.add_argument('--method', choices=('dense', 'bm25', 'hybrid'), default='dense')
     p_ask.add_argument('--rerank', action='store_true',
                        help='Rerank top passages with the local cross-encoder (slower)')
+    p_ask.add_argument('--gate', choices=('cosine', 'ce'), default='cosine',
+                       help="Evidence gate: dense cosine (default) or the cross-encoder score ('ce' needs --rerank; conservative, abstains often)")
+    p_ask.add_argument('--ce-min-score', type=float, default=DEFAULT_CE_MIN_SCORE)
     p_ask.add_argument('--cache-dir')
     p_ask.add_argument('--offline', action='store_true')
     p_rm = sub.add_parser('remove', help='Remove a document by its SHA-256')
@@ -286,7 +315,8 @@ def main():
                 parser.error('k must be between 1 and 20')
             lib = Library(args.store, cache_dir=args.cache_dir, offline=args.offline)
             out = lib.ask(args.question, args.min_score, args.k,
-                          method=args.method, rerank=args.rerank)
+                          method=args.method, rerank=args.rerank,
+                          gate=args.gate, ce_min_score=args.ce_min_score)
         else:
             out = {'removed': Library(args.store).remove(args.sha256)}
     except (DocumentError, OSError, ValueError, RuntimeError, ImportError) as exc:

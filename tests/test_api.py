@@ -28,7 +28,8 @@ class StubLibrary:
                           'chunks': 4, 'no_text_pages': []})
         return meta
 
-    def ask(self, question, min_score=0.34, k=3, method='dense', rerank=False):
+    def ask(self, question, min_score=0.34, k=3, method='dense', rerank=False,
+            gate='cosine', ce_min_score=8.0):
         if question == 'explode':
             raise RuntimeError('model blew up')
         if question == 'corrupt':
@@ -100,7 +101,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual((default['method'], default['rerank']), ('dense', False))
 
     def test_ask_rejects_bad_retrieval_options(self):
-        for body in ({'method': 'fuzzy'}, {'rerank': 'yes'}, {'rerank': 1}, {'method': None}):
+        for body in ({'method': 'fuzzy'}, {'rerank': 'yes'}, {'rerank': 1}, {'method': None},
+                     {'gate': 'fuzzy'}, {'ce_min_score': 'high'}):
             response = self.client.post('/ask', json={'question': 'q', **body})
             self.assertEqual(response.status_code, 422, body)
 

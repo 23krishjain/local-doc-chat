@@ -111,9 +111,47 @@ class LibraryTests(unittest.TestCase):
     def test_ask_option_validation(self):
         lib = self.library()
         lib.add_bytes(self.alpha)
-        for kwargs in ({'method': 'fuzzy'}, {'rerank': 'yes'}, {'rerank': 1}):
+        for kwargs in ({'method': 'fuzzy'}, {'rerank': 'yes'}, {'rerank': 1},
+                       {'gate': 'fuzzy'}, {'gate': 'ce'},  # ce needs rerank=True
+                       {'gate': 'ce', 'rerank': True, 'ce_min_score': 'high'},
+                       {'gate': 'ce', 'rerank': True, 'ce_min_score': float('nan')}):
             with self.assertRaises(ValueError):
                 lib.ask('q', 0.5, **kwargs)
+
+    def test_ce_gate_abstains_below_threshold(self):
+        class Low:
+            def scores(self, query, passages):
+                return [2.0 for _ in passages]
+        lib = Library(self.store, embedder=self.embedder, reranker=Low())
+        lib.add_bytes(self.alpha)
+        out = lib.ask('q', 0.0, k=1, rerank=True, gate='ce', ce_min_score=8.0)
+        self.assertEqual(out['status'], 'insufficient_evidence')
+        self.assertEqual(out['gate'], 'ce')
+        self.assertEqual(out['ce_score'], 2.0)
+        self.assertEqual(out['ce_min_score'], 8.0)
+        self.assertEqual(out['citations'], [])
+        self.assertEqual(len(out['nearest_evidence']), 1)
+
+    def test_ce_gate_answers_above_threshold(self):
+        class High:
+            def scores(self, query, passages):
+                return [9.5 for _ in passages]
+        lib = Library(self.store, embedder=self.embedder, reranker=High())
+        lib.add_bytes(self.alpha)
+        # Cosine for 'q' against alpha is 0, which the 0.34 cosine default
+        # would abstain on; the CE gate decides instead.
+        out = lib.ask('q', rerank=True, gate='ce')
+        self.assertEqual(out['status'], 'answered')
+        self.assertEqual(out['ce_score'], 9.5)
+        self.assertEqual(out['citations'][0]['source_sha256'], self.sha_a)
+
+    def test_cosine_gate_reports_gate_fields(self):
+        lib = self.library()
+        lib.add_bytes(self.alpha)
+        out = lib.ask('q', 0.0)
+        self.assertEqual(out['gate'], 'cosine')
+        self.assertIsNone(out['ce_score'])
+        self.assertIsNone(out['ce_min_score'])
 
     def test_empty_library_with_rerank_does_not_load_a_model(self):
         out = self.library().ask('q', 0.5, rerank=True)

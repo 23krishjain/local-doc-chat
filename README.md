@@ -155,6 +155,25 @@ not a silent default. The rendered answer names the retrieval mode used. The
 same dense-cosine abstention caveat from Day 15 applies to every non-default
 choice, and the checkbox labels reranking as slower.
 
+### Measuring the abstention gate (Day 17)
+
+`eval/gate_eval.py` measures the gate on the hybrid-eval corpus with 31
+answerable plus 15 unanswerable questions (`eval/gate-results.json`). The
+findings, honestly: at the 0.34 default, every mode answers irrelevant
+passages on this corpus (dense 28/46, hybrid 26/46, hybrid+rerank 25/46), and
+**no** dense-cosine threshold separates answerable from unanswerable here, so
+the Day 15 caveat cannot be fixed by re-tuning the number. The 0.34 default
+stays, now with quantified evidence against trusting it on other corpora.
+
+What could be shipped is a conservative alternative: `Library.ask(...,
+gate='ce')` (needs `rerank=True`) gates on the cross-encoder score of the top
+passage with `ce_min_score` default 8.0, the lowest measured point with zero
+wrong answers on this corpus. It abstains on most answerable questions too
+(1 of 7 relevant answered there), so it is a safety-first option, not a fix.
+Available as CLI `--gate ce [--ce-min-score X]`, API fields `gate` and
+`ce_min_score`, and the same web endpoint parameters. Responses echo `gate`,
+`ce_score` and `ce_min_score`.
+
 ## Hybrid retrieval (BM25 + dense, reciprocal rank fusion)
 
 `Index.search(question, k, method='dense'|'bm25'|'hybrid')`. Default stays
@@ -252,7 +271,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **201 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **207 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI

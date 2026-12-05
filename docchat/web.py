@@ -19,7 +19,7 @@ import sys
 import threading
 from urllib.parse import urlparse, parse_qs
 
-from .answer import DEFAULT_MIN_SCORE, answer_bytes, check_min_score
+from .answer import DEFAULT_MIN_SCORE, DEFAULT_CE_MIN_SCORE, answer_bytes, check_min_score
 from .library import Library
 from .pdf import DocumentError
 
@@ -309,10 +309,21 @@ def make_handler(answer_func=None, library=None, max_bytes=MAX_PDF_BYTES,
                     self._json(400, {'error': "rerank must be 'true' or 'false'"})
                     return
                 rerank = rerank_param == 'true'
+                gate = params.get('gate', ['cosine'])[0]
+                if gate not in ('cosine', 'ce'):
+                    self._json(400, {'error': "gate must be 'cosine' or 'ce'"})
+                    return
+                raw_ce = params.get('ce_min_score', [None])[0]
+                try:
+                    ce_min_score = DEFAULT_CE_MIN_SCORE if raw_ce is None else float(raw_ce)
+                except ValueError:
+                    self._json(400, {'error': 'ce_min_score must be a number'})
+                    return
                 try:
                     with lock:
                         result = library.ask(question, min_score=min_score, k=k,
-                                             method=method, rerank=rerank)
+                                             method=method, rerank=rerank,
+                                             gate=gate, ce_min_score=ce_min_score)
                 except ImportError:
                     self._json(500, {'error': 'missing optional dependency'})
                     return

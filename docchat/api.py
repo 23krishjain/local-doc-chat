@@ -35,6 +35,8 @@ class AskRequest(BaseModel):
     k: int = Field(default=3, ge=1, le=20)
     method: Literal['dense', 'bm25', 'hybrid'] = 'dense'
     rerank: bool = False
+    gate: Literal['cosine', 'ce'] = 'cosine'
+    ce_min_score: float | None = None
 
     @field_validator('question')
     @classmethod
@@ -108,10 +110,13 @@ def create_app(library, min_score=DEFAULT_MIN_SCORE, max_bytes=MAX_PDF_BYTES):
 
     @app.post('/ask')
     def ask(payload: AskRequest):
+        from .answer import DEFAULT_CE_MIN_SCORE
         with lock:
             return library.ask(payload.question, min_score=threshold,
                                k=payload.k, method=payload.method,
-                               rerank=payload.rerank)
+                               rerank=payload.rerank, gate=payload.gate,
+                               ce_min_score=(DEFAULT_CE_MIN_SCORE if payload.ce_min_score is None
+                                             else payload.ce_min_score))
 
     return app
 

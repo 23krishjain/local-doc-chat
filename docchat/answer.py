@@ -14,6 +14,12 @@ from .search import Index, LocalEmbedder, Match, MODEL
 # scores are not probabilities; retune per corpus and model before relying on it.
 DEFAULT_MIN_SCORE = 0.34
 
+# Conservative cross-encoder gate point measured on eval/gate-results.json
+# (46 author-labelled questions over four arXiv papers): the lowest score with
+# zero wrong answers there. It abstains on most answerable questions too; it
+# is a safety-first option, not a calibrated relevance probability.
+DEFAULT_CE_MIN_SCORE = 8.0
+
 
 @dataclass(frozen=True)
 class Citation:
