@@ -200,6 +200,49 @@ class LibraryTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             lib.index()
 
+    def test_vector_store_wiring(self):
+        lib = self.library()
+        lib.add_bytes(self.alpha)
+        lib.add_bytes(self.beta)
+        self.assertTrue((self.store / 'vectors.sqlite3').exists())
+        # Restart without an embedder: vectors load from the shared store,
+        # and citation offsets survive the meta round-trip.
+        fresh = Library(self.store)
+        out = fresh.index()
+        self.assertEqual(len(out.chunks), 2)
+        by_source = {c.source: c for c in out.chunks}
+        self.assertEqual((by_source[self.sha_a].page,
+                          by_source[self.sha_a].start,
+                          by_source[self.sha_a].end),
+                         (1, 0, len(self.text_a)))
+
+    def test_json_only_library_migrates_to_store(self):
+        lib = self.library()
+        lib.add_bytes(self.alpha)
+        lib.add_bytes(self.beta)
+        (self.store / 'vectors.sqlite3').unlink()  # pre-Day-18 library
+        fresh = Library(self.store)
+        index = fresh.index()  # migrates without an embedder
+        self.assertTrue((self.store / 'vectors.sqlite3').exists())
+        self.assertEqual(len(index.chunks), 2)
+        out = self.library().ask('q', 0.0, k=1)
+        self.assertEqual(out['citations'][0]['source_sha256'], self.sha_b)
+
+    def test_remove_deletes_store_rows_and_orphans_are_excluded(self):
+        lib = self.library()
+        lib.add_bytes(self.alpha)
+        lib.add_bytes(self.beta)
+        self.assertTrue(lib.remove(self.sha_a))
+        self.assertEqual([c.source for c in lib.index().chunks], [self.sha_b])
+        # Orphan: store row whose JSON provenance disappeared outside remove().
+        lib.remove(self.sha_b)
+        lib.add_bytes(self.alpha)
+        (self.store / (self.sha_a + '.json')).unlink()
+        self.assertEqual(list(lib.index().chunks), [])
+        self.assertFalse(lib.remove(self.sha_a))  # store cleaned anyway
+        from docchat.vectorstore import VectorStore
+        self.assertEqual(len(lib._vstore()), 0)
+
     def test_total_chunk_cap_enforced(self):
         lib = self.library()
         lib.add_bytes(self.alpha)

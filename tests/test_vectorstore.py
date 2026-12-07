@@ -47,6 +47,39 @@ class StoreBase(unittest.TestCase):
         self.assertEqual(n, 1)
         self.assertEqual(len(self.s), 41)
 
+    def test_meta_round_trip_and_rows(self):
+        self.s.add('docC', [('c0', 'text c0', self.vecs[0], {'page': 3, 'start': 10, 'end': 40})])
+        rows = dict((r[0], r) for r in self.s.rows())
+        self.assertEqual(rows['c0'][4], {'page': 3, 'start': 10, 'end': 40})
+        self.assertEqual(rows['a0'][4], {})  # 3-tuple add gets empty meta
+        again = VectorStore(self.path, 16, backend=self.backend)
+        hit = again.search(self.vecs[0], k=40)
+        c0 = [h for h in hit if h['key'] == 'c0'][0]
+        self.assertEqual(c0['meta'], {'page': 3, 'start': 10, 'end': 40})
+
+    def test_meta_must_be_json_serializable(self):
+        with self.assertRaises(ValueError):
+            self.s.add('docC', [('c0', 't', self.vecs[0], {'bad': object()})])
+
+    def test_pre_meta_store_gains_column(self):
+        import sqlite3
+        old = Path(self.tmp.name) / 'old.db'
+        with sqlite3.connect(old) as con:
+            con.execute('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)')
+            con.execute("INSERT INTO meta VALUES ('dim', '16')")
+            con.execute('''CREATE TABLE items (
+                key TEXT PRIMARY KEY, doc TEXT NOT NULL, text TEXT NOT NULL, vec BLOB NOT NULL)''')
+            con.execute('INSERT INTO items VALUES (?,?,?,?)',
+                        ('x', 'docX', 'text x', self.vecs[0].astype('<f4').tobytes()))
+        s = VectorStore(old, 16, backend=self.backend)
+        self.assertEqual(s.rows()[0][4], {})
+        s.add('docX', [('y', 'text y', self.vecs[1], {'page': 1})])
+        self.assertEqual(dict((r[0], r) for r in s.rows())['y'][4], {'page': 1})
+
+    def test_has_document(self):
+        self.assertTrue(self.s.has_document('docA'))
+        self.assertFalse(self.s.has_document('docZ'))
+
     def test_delete_document_removes_only_its_rows(self):
         self.assertEqual(self.s.delete_document('docA'), 20)
         self.assertEqual(len(self.s), 20)

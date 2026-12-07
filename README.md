@@ -212,6 +212,22 @@ delete, validation, atomic failed adds, tie order, and HNSW agreeing with exact.
 It is a standalone component; the web UI and API still use the JSON cache and
 in-memory search. Wiring them to the store is not done.
 
+### Vector store wired into the library (Day 18)
+
+That wiring is now done. Each store directory gains `vectors.sqlite3`: every
+embedded chunk is written there with its page and character offsets as JSON
+metadata (a new `meta` column, migrated for older stores). `Library.index()`
+loads vectors from the shared store instead of re-reading every per-document
+JSON cache, and pre-store libraries are migrated on first open from the
+vectors already in their caches, without an embedder. The JSON caches stay:
+they remain the provenance record, are fully validated on every open, and
+only documents with valid provenance are queryable (store rows without a
+cache are excluded; `remove` deletes both). A removed-then-re-added document
+is restored to the store from its cached vectors without re-embedding.
+Search itself is unchanged: the in-memory index still does dense/BM25/hybrid;
+the store's own HNSW backend remains an evaluated component, not the query
+path.
+
 Measured by `eval/vectorstore_eval.py` (`eval/vectorstore-results.json`): 29
 public arXiv papers, 10,155 chunks, 384 dimensions, 300 queries, 2 CPU cores.
 
@@ -271,7 +287,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **207 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **218 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI

@@ -61,6 +61,21 @@ class Library:
     def _path(self, sha):
         return self.store / (check_hash(sha) + '.json')
 
+    def _vstore_path(self):
+        return self.store / 'vectors.sqlite3'
+
+    def _vstore(self, dim=None):
+        """Open the shared SQLite vector store. dim is required only when the
+        store file does not exist yet (first embed); an existing store knows
+        its own dimension."""
+        from .vectorstore import VectorStore
+        path = self._vstore_path()
+        if dim is None:
+            dim = VectorStore.stored_dim(path)
+            if dim is None:
+                raise DocumentError('vector store missing and no dimension given')
+        return VectorStore(path, dim)
+
     def _read_cache(self, path):
         """Validated cache payload, or CacheMiss. Never trust blindly."""
         try:
@@ -148,6 +163,10 @@ class Library:
             if (cache['meta']['extraction'] == meta['extraction']
                     and [(c.page, c.start, c.end, c.text) for c in cached] ==
                     [(c.page, c.start, c.end, c.text) for c in chunks]):
+                if cached:
+                    # Trusted cache, but the shared store may miss this
+                    # document (e.g. it was removed and re-added).
+                    self._ensure_store_rows(digest, cached, cache['vectors'])
                 return dict(meta, chunks=len(chunks), embedded=False)
         except (CacheMiss, OSError):
             pass
@@ -174,7 +193,29 @@ class Library:
             except OSError:
                 pass
             raise
+        if chunks:
+            # The shared store is the query-time source of vectors. Re-embedding
+            # (changed extraction) replaces the document's old chunk keys.
+            store = self._vstore(dim=len(vectors[0]))
+            store.delete_document(digest)
+            store.add(digest, [
+                ('%s:%d:%d' % (digest, c.start, c.end), c.text, v,
+                 {'page': c.page, 'start': c.start, 'end': c.end})
+                for c, v in zip(chunks, vectors)])
         return dict(meta, chunks=len(chunks), embedded=True)
+
+    def _ensure_store_rows(self, digest, chunks, vectors):
+        """Store rows from already-cached vectors, only if the store lacks
+        this document. No embedding happens here."""
+        from .vectorstore import VectorStore
+        dim = VectorStore.stored_dim(self._vstore_path()) or len(vectors[0])
+        store = self._vstore(dim=dim)
+        if store.has_document(digest):
+            return
+        store.add(digest, [
+            ('%s:%d:%d' % (digest, c.start, c.end), c.text, v,
+             {'page': c.page, 'start': c.start, 'end': c.end})
+            for c, v in zip(chunks, vectors)])
 
     def documents(self):
         if not self.store.is_dir():
@@ -195,11 +236,18 @@ class Library:
         return result
 
     def index(self, embedder=None):
-        """Merged index from validated cache. An embedder is required only to
+        """Merged index from validated persistence. Per-document JSON caches
+        remain the provenance record: every cache is validated on each open
+        (corrupt or tampered caches fail loudly; re-add to repair), and only
+        documents with valid provenance are queryable. Vectors come from the
+        shared SQLite store; libraries added before the store existed are
+        migrated from their JSON caches on first open (vectors are already in
+        the caches, so no embedder is needed). An embedder is required only to
         embed new queries, not to load persisted document vectors."""
         if not self.store.is_dir():
             return Index([], None)
-        chunks, vectors = [], []
+        from .vectorstore import VectorStore
+        provenance = {}
         for path in sorted(self.store.glob('*.json')):
             if not HASH_RE.fullmatch(path.stem):
                 raise DocumentError(f'unexpected cache filename: {path.name}')
@@ -207,11 +255,51 @@ class Library:
                 data = self._read_cache(path)
             except CacheMiss as exc:
                 raise DocumentError(f'corrupt cache file {path.name}: re-add the document ({exc})')
-            chunks.extend(data['chunks'])
-            vectors.extend(data['vectors'])
+            provenance[path.stem] = data
+        if VectorStore.stored_dim(self._vstore_path()) is None:
+            self._migrate_caches_to_store()
+        dim = VectorStore.stored_dim(self._vstore_path())
+        if dim is None:  # no documents at all
+            return Index([], None)
+        store = self._vstore(dim=dim)
+        chunks, vectors = [], []
+        for key, doc, text, vector, meta in store.rows():
+            if doc not in provenance:
+                continue  # no valid provenance: not queryable (remove() cleans up)
+            try:
+                page, start, end = int(meta['page']), int(meta['start']), int(meta['end'])
+            except (KeyError, TypeError, ValueError):
+                raise DocumentError('vector store row %s lacks chunk offsets; re-add the document' % key)
+            chunks.append(Chunk(page, start, end, text, doc))
+            vectors.append(unit(vector))
         if len(chunks) > MAX_TOTAL_CHUNKS:
             raise DocumentError('library exceeds the total chunk limit')
         return Index(chunks, embedder, vectors=vectors)
+
+    def _migrate_caches_to_store(self):
+        """One-time import of JSON-cache vectors into the shared store."""
+        pending = []
+        for path in sorted(self.store.glob('*.json')):
+            if not HASH_RE.fullmatch(path.stem):
+                continue
+            try:
+                data = self._read_cache(path)
+            except CacheMiss:
+                continue  # corrupt entries get repaired on their next add
+            pending.append((path.stem, data))
+        if not pending:
+            return
+        dim = len(pending[0][1]['vectors'][0]) if pending[0][1]['vectors'] else None
+        store = None
+        for sha, data in pending:
+            if not data['vectors']:
+                continue
+            if store is None:
+                store = self._vstore(dim=len(data['vectors'][0]))
+            store.add(sha, [
+                ('%s:%d:%d' % (sha, c.start, c.end), c.text, v,
+                 {'page': c.page, 'start': c.start, 'end': c.end})
+                for c, v in zip(data['chunks'], data['vectors'])])
 
     @staticmethod
     def _bound(citation, matches):
@@ -265,10 +353,14 @@ class Library:
 
     def remove(self, sha):
         path = self._path(sha)  # validates before any filesystem use
+        removed = False
         if path.exists():
             path.unlink()
-            return True
-        return False
+            removed = True
+        from .vectorstore import VectorStore
+        if VectorStore.stored_dim(self._vstore_path()) is not None:
+            self._vstore().delete_document(sha)
+        return removed
 
 
 def main():
