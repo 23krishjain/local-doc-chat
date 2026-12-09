@@ -139,8 +139,8 @@ echoes the options used. Important caveat: the abstention gate still compares th
 **dense cosine** of the top-ranked passage to `min_score`. After hybrid or rerank
 ordering, a lexically strong passage with low cosine can sit first and cause an
 abstention; the threshold was tuned for dense ranking only and has not been
-re-tuned for the other modes. The vector store, generation and agent modules are
-still not wired into the API or UI.
+re-tuned for the other modes. The generation and agent modules are still not
+wired into the API or UI.
 Tested with stub models and, when `DOCCHAT_MODEL_CACHE` is set, one end-to-end HTTP
 test with the real MiniLM and cross-encoder on `samples/policy.pdf`.
 
@@ -244,22 +244,34 @@ is already about 1 ms at this size, so HNSW saves little here; its advantage
 would matter at much larger sizes, which were not tested. HNSW rebuilds the
 graph on every open (about 1.2 s here) and every add or delete.
 
-## Grounded generation with a quote check (not yet run against a real model)
+## Grounded generation with a quote check (extractive offline, model optional)
 
-`docchat/generate.py` builds a prompt from retrieved passages, calls a local
-Ollama chat model (loopback endpoints only, bounded response), and requires JSON
-claims that each carry a quote and a passage number. Code then checks every quote
-against that passage and keeps only verified claims; invented, altered, short or
-mis-sourced quotes are dropped, and an empty claim list is an abstention.
-`python -m docchat.generate PDF "question" --model NAME` runs retrieval
-(hybrid) plus generation.
+`docchat/generate.py` is verifier-first: whatever produces the claims, code
+checks every quote against the cited passage and keeps only verified claims;
+invented, altered, short or mis-sourced quotes are dropped, and an empty claim
+list is an abstention. Two composers plug into that check:
 
-Tested with scripted model outputs and a fake local HTTP server (17 tests):
-verification rules, malformed output, client request shape, size cap, loopback
-refusal and retrieval-to-prompt wiring. **No real language model has been run
-through it here (no Ollama in the build environment), so answer quality and
-faithfulness rates are unmeasured.** A verified quote proves the words exist in
-the passage, not that the claim follows from them. Not wired into the web UI/API.
+- Extractive (default, no model): `extractive()` ranks passage sentences by
+  content-word overlap with the question (same tokenizer as the BM25 ranker)
+  and emits claims whose text IS the quote, so every answer sentence is a
+  verbatim source sentence. No paraphrase means no hallucination surface; the
+  remaining risk is a verbatim sentence that does not actually answer the
+  question. `python -m docchat.generate PDF "question"` runs retrieval
+  (hybrid) plus the extractive composer; the output names the composer used.
+- Ollama (optional): `--model NAME` sends numbered passages to a local chat
+  model (loopback endpoints only, bounded response), which must return JSON
+  claims each carrying a quote and a passage number.
+
+Tested with scripted model outputs, a fake local HTTP server, and the
+extractive composer end to end on the real MiniLM index and sample PDF (26
+tests): verification rules, malformed output, client request shape, size cap,
+loopback refusal, retrieval-to-prompt wiring, verbatim-pick, abstention and
+composer validation. **No real language model has been run through the Ollama
+path here (no Ollama in the build environment), so model answer quality and
+faithfulness rates are unmeasured.** A verified quote proves the words exist
+in the passage, not that the claim follows from them; on the extractive path
+the claim text is the quote, so that gap does not apply there. Not wired into
+the web UI/API.
 
 ## Tool-calling agent loop (hand-written, no framework)
 
@@ -287,7 +299,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **218 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **227 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI

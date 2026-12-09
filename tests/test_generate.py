@@ -3,7 +3,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from docchat.generate import OllamaChat, answer, build_messages, verify
+from docchat.generate import OllamaChat, answer, build_messages, extractive, verify
 
 P = ['Shipping is free for orders over fifty dollars and takes three days.',
      'Refunds are sent to the original payment method within five business days.']
@@ -158,6 +158,76 @@ class RagTests(unittest.TestCase):
         self.assertEqual([m.page for m in matches], [1])
         self.assertIn('[1] Shipping', seen['prompt'])
         self.assertNotIn('Refunds', seen['prompt'])
+
+
+class ExtractiveTests(unittest.TestCase):
+    def test_picks_overlapping_sentence_verbatim(self):
+        r = extractive('How much does shipping cost?', P)
+        self.assertEqual(r.status, 'answered')
+        self.assertEqual(len(r.claims), 1)
+        c = r.claims[0]
+        self.assertEqual(c['text'], P[0])
+        self.assertEqual(c['quote'], P[0])
+        self.assertEqual(c['source'], 1)
+        self.assertIn(c['quote'], P[0])
+
+    def test_every_claim_text_is_its_quote(self):
+        r = extractive('shipping refunds', P, max_claims=5)
+        self.assertEqual(r.status, 'answered')
+        for c in r.claims:
+            self.assertEqual(c['text'], c['quote'])
+            self.assertIn(c['quote'], P[c['source'] - 1])
+
+    def test_abstains_when_no_sentence_shares_content_terms(self):
+        r = extractive('Do you sell pizza?', P)
+        self.assertEqual(r.status, 'abstained')
+        self.assertEqual(r.claims, [])
+
+    def test_abstains_on_stopword_only_question(self):
+        r = extractive('what is the', P)
+        self.assertEqual(r.status, 'abstained')
+
+    def test_max_claims_caps_output(self):
+        r = extractive('shipping refunds orders payment', P, max_claims=1)
+        self.assertEqual(len(r.claims), 1)
+
+    def test_short_sentences_never_become_claims(self):
+        passages = ['Yes. Shipping is free for every order placed today.']
+        r = extractive('shipping', passages)
+        quotes = [c['quote'] for c in r.claims]
+        self.assertNotIn('Yes.', quotes)
+        self.assertIn('Shipping is free for every order placed today.', quotes)
+
+    def test_passage_without_punctuation_is_one_candidate(self):
+        passages = ['free shipping on orders over fifty dollars']
+        r = extractive('shipping orders', passages)
+        self.assertEqual(r.status, 'answered')
+        self.assertEqual(r.claims[0]['quote'], passages[0])
+
+    def test_validation(self):
+        with self.assertRaises(ValueError):
+            extractive('', P)
+        with self.assertRaises(ValueError):
+            extractive('q', [])
+        with self.assertRaises(ValueError):
+            extractive('q', P, max_claims=0)
+
+    def test_rag_extractive_end_to_end(self):
+        from docchat.generate import rag_extractive
+        from docchat.pdf import Chunk
+        from docchat.search import Index
+
+        class Emb:
+            def embed(self, texts):
+                return [(1.0, 0.0) if 'ship' in t.lower() else (0.0, 1.0) for t in texts]
+
+        index = Index([Chunk(1, 0, 10, P[0]), Chunk(2, 0, 10, P[1])], Emb())
+        r, matches = rag_extractive(index, 'Does shipping cost?', k=1, method='hybrid')
+        self.assertEqual(r.status, 'answered')
+        self.assertEqual([m.page for m in matches], [1])
+        self.assertEqual(r.claims[0]['quote'], P[0])
+        r2, matches2 = rag_extractive(index, 'unrelated zucchini harvest', k=1, method='hybrid')
+        self.assertEqual(r2.status, 'abstained')
 
 
 if __name__ == '__main__':

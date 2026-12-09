@@ -1,21 +1,31 @@
 """Grounded answer generation with a verbatim-quote check.
 
-The model sees numbered passages and must return JSON claims, each with a quote
-copied from one passage. Code then checks every quote against that passage text
-and keeps only verified claims. This catches invented or altered quotes. It does
-NOT prove a verified quote supports the claim written next to it, and it cannot
-detect a wrong claim that cites a real but irrelevant quote.
+Two composers, one verifier. The Ollama path sends numbered passages to a local
+chat model, which must return JSON claims, each with a quote copied from one
+passage. The offline extractive path needs no model: it ranks passage sentences
+by content-word overlap with the question and emits claims whose text IS the
+quote. Both go through the same check: every quote must appear verbatim in its
+cited passage, and only verified claims survive. This catches invented or
+altered quotes. It does NOT prove a verified quote supports the claim written
+next to it (on the model path), and it cannot detect a wrong claim that cites a
+real but irrelevant quote. On the extractive path the claim text is the quote,
+so that gap does not apply; the risk there is a verbatim sentence that does not
+actually answer the question.
 """
 import ipaddress
 import json
+import math
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
+from .hybrid import tokenize
+
 MIN_QUOTE_WORDS = 4
 MAX_RESPONSE_BYTES = 256 * 1024
+MAX_SENTENCE_WORDS = 60
 SYSTEM = ('Answer only from the numbered passages. Reply with JSON only: '
           '{"claims":[{"text":"one sentence","source":N,"quote":"exact words copied from passage N"}]}. '
           'If the passages do not answer the question reply {"claims":[]}. Never use outside knowledge.')
@@ -115,6 +125,59 @@ def answer(question, passages, generator):
     return verify(generator(build_messages(question, passages)), passages)
 
 
+SENTENCE = re.compile(r'[^.!?]+[.!?]')
+
+
+def _sentences(text):
+    """Sentence spans of a passage; the whole passage if it has no end punctuation."""
+    found = [m.group(0) for m in SENTENCE.finditer(text)]
+    return found if found else [text]
+
+
+def extractive(question, passages, *, max_claims=3):
+    """Grounded answer without a model: claims are verbatim sentences.
+
+    Ranks each sentence by its content-word overlap with the question (the
+    same tokenizer and stop list as the BM25 ranker), keeps the best few, and
+    emits claims whose text IS the quote. The claims go through the same
+    verify() check as model output, so the composer can only return sentences
+    that appear verbatim in a retrieved passage. No paraphrase means no
+    hallucination surface; the cost is that answers read as quoted sentences,
+    not prose. Returns Grounded('abstained') when the question has no content
+    words or no sentence shares one.
+    """
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError('question must not be blank')
+    if not passages:
+        raise ValueError('at least one passage is required')
+    if type(max_claims) is not int or not 1 <= max_claims <= 10:
+        raise ValueError('max_claims must be 1-10')
+    qterms = set(tokenize(question))
+    if not qterms:
+        return Grounded('abstained')
+    scored = []
+    for pi, passage in enumerate(passages):
+        for si, sentence in enumerate(_sentences(passage)):
+            words = sentence.split()
+            if not MIN_QUOTE_WORDS <= len(words) <= MAX_SENTENCE_WORDS:
+                continue
+            overlap = len(qterms & set(tokenize(sentence)))
+            if overlap:
+                scored.append((-overlap / math.sqrt(len(words)), pi, si, sentence.strip()))
+    scored.sort()
+    claims = [{'text': s, 'source': pi + 1, 'quote': s}
+              for _, pi, _, s in scored[:max_claims]]
+    return verify(json.dumps({'claims': claims}), passages)
+
+
+def rag_extractive(index, question, *, k=4, method='hybrid', max_claims=3):
+    """Retrieve k passages from an Index and compose offline. Returns (Grounded, matches)."""
+    matches = index.search(question, k=k, method=method)
+    if not matches:
+        return Grounded('abstained'), []
+    return extractive(question, [m.text for m in matches], max_claims=max_claims), matches
+
+
 def rag_answer(index, question, generator, *, k=4, method='hybrid'):
     """Retrieve k passages from an Index, generate, verify. Returns (Grounded, matches)."""
     matches = index.search(question, k=k, method=method)
@@ -127,17 +190,24 @@ def main():
     import argparse
     from .pdf import chunk_pages, read_pdf
     from .search import Index, LocalEmbedder
-    ap = argparse.ArgumentParser(description='Answer from a PDF with a local Ollama model; quotes are verified verbatim.')
+    ap = argparse.ArgumentParser(description='Answer from a PDF; quotes are verified verbatim. '
+                                 'Default composer is offline and extractive (no model needed); '
+                                 '--model switches to a local Ollama chat model.')
     ap.add_argument('pdf')
     ap.add_argument('question')
-    ap.add_argument('--model', required=True, help='an Ollama model you have pulled, e.g. llama3.2')
+    ap.add_argument('--model', help='an Ollama model you have pulled, e.g. llama3.2; omit for the offline extractive composer')
     ap.add_argument('--endpoint', default='http://127.0.0.1:11434')
     ap.add_argument('--k', type=int, default=4)
     a = ap.parse_args()
     index = Index(chunk_pages(read_pdf(a.pdf), size=300, overlap=50), LocalEmbedder())
-    result, matches = rag_answer(index, a.question, OllamaChat(a.model, a.endpoint), k=a.k)
+    if a.model:
+        result, matches = rag_answer(index, a.question, OllamaChat(a.model, a.endpoint), k=a.k)
+        composer = 'ollama:' + a.model
+    else:
+        result, matches = rag_extractive(index, a.question, k=a.k)
+        composer = 'extractive'
     print(json.dumps({'status': result.status, 'answer': result.answer, 'claims': result.claims,
-                      'dropped': len(result.dropped), 'warning': result.warning,
+                      'dropped': len(result.dropped), 'warning': result.warning, 'composer': composer,
                       'pages': [m.page for m in matches]}, indent=2))
 
 
