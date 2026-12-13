@@ -29,20 +29,37 @@ class StubLibrary:
         return meta
 
     def ask(self, question, min_score=0.34, k=3, method='dense', rerank=False,
-            gate='cosine', ce_min_score=8.0):
+            gate='cosine', ce_min_score=8.0, compose=False, max_claims=3):
         if question == 'explode':
             raise RuntimeError('model blew up')
         if question == 'corrupt':
             raise DocumentError('corrupt cache file deadbeef: re-add it')
-        return {'status': 'answered', 'question': question,
-                'documents': len(self.docs), 'min_score': min_score,
-                'k': k, 'method': method, 'rerank': rerank, 'citations': []}
+        out = {'status': 'answered', 'question': question,
+               'documents': len(self.docs), 'min_score': min_score,
+               'k': k, 'method': method, 'rerank': rerank, 'citations': []}
+        if compose:
+            out['composed'] = {'composer': 'extractive', 'status': 'answered',
+                               'claims': [], 'max_claims': max_claims}
+        return out
 
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
         self.library = StubLibrary()
         self.client = TestClient(create_app(self.library))
+
+    def test_compose_flag_is_off_by_default_and_passed_when_set(self):
+        base = {'question': 'what is the fee?'}
+        self.assertNotIn('composed', self.client.post('/ask', json=base).json())
+        composed = self.client.post('/ask', json={**base, 'compose': True,
+                                                 'max_claims': 2}).json()
+        self.assertEqual(composed['composed']['max_claims'], 2)
+
+    def test_compose_validation(self):
+        base = {'question': 'what is the fee?'}
+        self.assertEqual(self.client.post('/ask', json={**base, 'max_claims': 0}).status_code, 422)
+        self.assertEqual(self.client.post('/ask', json={**base, 'max_claims': 11}).status_code, 422)
+        self.assertEqual(self.client.post('/ask', json={**base, 'compose': 'yes'}).status_code, 422)
 
     def test_health(self):
         response = self.client.get('/health')

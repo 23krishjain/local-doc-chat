@@ -37,6 +37,8 @@ class AskRequest(BaseModel):
     rerank: bool = False
     gate: Literal['cosine', 'ce'] = 'cosine'
     ce_min_score: float | None = None
+    compose: bool = False
+    max_claims: int = Field(default=3, ge=1, le=10)
 
     @field_validator('question')
     @classmethod
@@ -116,7 +118,8 @@ def create_app(library, min_score=DEFAULT_MIN_SCORE, max_bytes=MAX_PDF_BYTES):
                                k=payload.k, method=payload.method,
                                rerank=payload.rerank, gate=payload.gate,
                                ce_min_score=(DEFAULT_CE_MIN_SCORE if payload.ce_min_score is None
-                                             else payload.ce_min_score))
+                                             else payload.ce_min_score),
+                               compose=payload.compose, max_claims=payload.max_claims)
 
     return app
 

@@ -32,7 +32,8 @@ PAGE = b"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}
 input[type=text]{width:100%;box-sizing:border-box;padding:.4rem}
-pre{background:#f4f4f4;padding:1rem;white-space:pre-wrap;border:1px solid #ddd}</style></head>
+pre{background:#f4f4f4;padding:1rem;white-space:pre-wrap;border:1px solid #ddd}
+label.block{display:block;margin-top:.35rem}</style></head>
 <body>
 <h1>local-doc-chat</h1>
 <p>Pick a PDF and ask a question. The answer is an exact passage with page
@@ -63,13 +64,15 @@ LIBRARY_PAGE = b"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}
 input[type=text]{width:100%;box-sizing:border-box;padding:.4rem}
-pre{background:#f4f4f4;padding:1rem;white-space:pre-wrap;border:1px solid #ddd}</style></head>
+pre{background:#f4f4f4;padding:1rem;white-space:pre-wrap;border:1px solid #ddd}
+label.block{display:block;margin-top:.35rem}</style></head>
 <body>
 <h1>local-doc-chat library</h1>
 <p>Add PDFs once, then ask across the whole library. The answer is an exact
 passage with page citations naming the document by its SHA-256, or
-<em>insufficient evidence</em>. Everything runs on this machine; no upload
-leaves your computer.</p>
+<em>insufficient evidence</em>. Tick <em>compose</em> to get those cited
+sentences back as a short quoted answer. Everything runs on this machine; no
+upload leaves your computer.</p>
 <p><input type="file" id="file" accept="application/pdf">
 <button id="add">Add to library</button></p>
 <h2>Documents</h2>
@@ -82,7 +85,8 @@ leaves your computer.</p>
 <option value="bm25">bm25 (keyword)</option>
 <option value="hybrid">hybrid (dense + bm25)</option>
 </select>
-<label><input type="checkbox" id="rerank"> rerank top passages with the cross-encoder (slower)</label></p>
+<label><input type="checkbox" id="rerank"> rerank top passages with the cross-encoder (slower)</label>
+<label class="block"><input type="checkbox" id="compose"> compose an answer from the cited sentences (offline, no model)</label></p>
 <button id="ask">Ask</button>
 <pre id="out" aria-live="polite"></pre>
 <script>
@@ -123,12 +127,40 @@ document.getElementById('ask').addEventListener('click', async () => {
   try {
     const method = document.getElementById('method').value;
     const rerank = document.getElementById('rerank').checked;
+    const compose = document.getElementById('compose').checked;
     const r = await fetch('/library/ask?q=' + encodeURIComponent(q) +
-      '&method=' + method + '&rerank=' + rerank, {method: 'POST'});
+      '&method=' + method + '&rerank=' + rerank + '&compose=' + compose, {method: 'POST'});
     const data = await r.json();
+    if (compose && data.composed) { renderComposed(data); return; }
     out.textContent = JSON.stringify(data, null, 2);
   } catch (e) { out.textContent = 'Request failed: ' + e; }
 });
+// Composed answers: text nodes only, never interpolated into HTML.
+function renderComposed(data) {
+  const out = document.getElementById('out');
+  out.textContent = '';
+  const composed = data.composed;
+  const head = document.createElement('div');
+  if (!composed.claims.length) {
+    head.textContent = 'No sentence in the cited passages matches the question (' +
+      composed.status + '). Nothing is guessed.';
+    out.appendChild(head);
+    return;
+  }
+  head.textContent = 'Answer, quoted from your documents:';
+  out.appendChild(head);
+  const list = document.createElement('ol');
+  composed.claims.forEach(c => {
+    const li = document.createElement('li');
+    li.textContent = c.text + '  [page ' + c.page + ', ' +
+      c.source_sha256.slice(0, 12) + '...]';
+    list.appendChild(li);
+  });
+  out.appendChild(list);
+  const note = document.createElement('div');
+  note.textContent = composed.warning;
+  out.appendChild(note);
+}
 refreshDocs();
 </script>
 </body></html>"""
@@ -319,11 +351,25 @@ def make_handler(answer_func=None, library=None, max_bytes=MAX_PDF_BYTES,
                 except ValueError:
                     self._json(400, {'error': 'ce_min_score must be a number'})
                     return
+                compose_param = params.get('compose', ['false'])[0]
+                if compose_param not in ('true', 'false'):
+                    self._json(400, {'error': "compose must be 'true' or 'false'"})
+                    return
+                try:
+                    max_claims = int(params.get('max_claims', ['3'])[0])
+                except ValueError:
+                    self._json(400, {'error': 'max_claims must be an integer from 1 to 10'})
+                    return
+                if not 1 <= max_claims <= 10:
+                    self._json(400, {'error': 'max_claims must be an integer from 1 to 10'})
+                    return
                 try:
                     with lock:
                         result = library.ask(question, min_score=min_score, k=k,
                                              method=method, rerank=rerank,
-                                             gate=gate, ce_min_score=ce_min_score)
+                                             gate=gate, ce_min_score=ce_min_score,
+                                             compose=compose_param == 'true',
+                                             max_claims=max_claims)
                 except ImportError:
                     self._json(500, {'error': 'missing optional dependency'})
                     return

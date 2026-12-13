@@ -114,9 +114,48 @@ class LibraryTests(unittest.TestCase):
         for kwargs in ({'method': 'fuzzy'}, {'rerank': 'yes'}, {'rerank': 1},
                        {'gate': 'fuzzy'}, {'gate': 'ce'},  # ce needs rerank=True
                        {'gate': 'ce', 'rerank': True, 'ce_min_score': 'high'},
-                       {'gate': 'ce', 'rerank': True, 'ce_min_score': float('nan')}):
+                       {'gate': 'ce', 'rerank': True, 'ce_min_score': float('nan')},
+                       {'compose': 'yes'}, {'compose': 1},
+                       {'compose': True, 'max_claims': 0},
+                       {'compose': True, 'max_claims': 11},
+                       {'compose': True, 'max_claims': True}):
             with self.assertRaises(ValueError):
                 lib.ask('q', 0.5, **kwargs)
+
+    def test_compose_returns_verbatim_sentences_with_page_and_hash(self):
+        from docchat.pdf import read_pdf, chunk_pages
+        long_text = 'Shipping is free for orders over fifty dollars and takes three days.'
+        gamma = pdf_bytes(self.tmp.name, 'g.pdf', [long_text])
+        text_g = chunk_pages(read_pdf(Path(self.tmp.name) / 'g.pdf'),
+                             size=500, overlap=75)[0].text
+        self.embedder.table[text_g] = [0.0, 1.0]
+        self.embedder.table['how much does shipping cost'] = [0.0, 1.0]
+        lib = self.library()
+        lib.add_bytes(self.alpha)
+        lib.add_bytes(gamma)
+        out = lib.ask('how much does shipping cost', 0.5, compose=True)
+        self.assertEqual(out['status'], 'answered')
+        composed = out['composed']
+        self.assertEqual(composed['composer'], 'extractive')
+        self.assertEqual(composed['status'], 'answered')
+        claim = composed['claims'][0]
+        cited = out['citations'][claim['passage'] - 1]
+        self.assertEqual(claim['text'], claim['quote'])
+        self.assertIn(claim['quote'], cited['text'])
+        self.assertEqual(claim['page'], cited['page'])
+        self.assertEqual(claim['source_sha256'], cited['source_sha256'])
+        # Opting out leaves the payload exactly as before.
+        self.assertNotIn('composed', lib.ask('how much does shipping cost', 0.5))
+
+    def test_compose_abstains_when_the_gate_finds_nothing(self):
+        lib = self.library()
+        lib.add_bytes(self.alpha)
+        out = lib.ask('q', 0.99, compose=True)
+        self.assertEqual(out['status'], 'insufficient_evidence')
+        # compose=True always returns a composed block, so a client has one
+        # shape to read; an empty claim list here means the gate found nothing.
+        self.assertEqual(out['composed']['status'], 'abstained')
+        self.assertEqual(out['composed']['claims'], [])
 
     def test_ce_gate_abstains_below_threshold(self):
         class Low:

@@ -32,6 +32,38 @@ class CacheMiss(Exception):
     """Persisted vectors could not be trusted; recompute them."""
 
 
+EXTRACTIVE_WARNING = ('Each sentence is quoted verbatim from a cited passage; nothing is '
+                      'paraphrased. A quoted sentence can still be one that does not answer '
+                      'the question.')
+
+
+def compose_answer(question, answer, *, max_claims=3):
+    """Compose a readable answer from an ask() result, offline and extractively.
+
+    Only the passages that already passed the abstention gate are candidates, so
+    composition can never widen what counts as evidence. Each claim is a
+    verbatim sentence copied from one citation and carries that citation's page
+    and document hash. The extractive composer routes its own output through the
+    same verbatim-quote check a model's output would get, so a claim that reaches
+    this result has already been checked against its passage.
+    """
+    from .generate import extractive
+    citations = answer.get('citations') or []
+    if not citations:
+        return {'composer': 'extractive', 'status': 'abstained', 'claims': [],
+                'warning': EXTRACTIVE_WARNING}
+    grounded = extractive(question, [c['text'] for c in citations],
+                          max_claims=max_claims)
+    claims = []
+    for claim in grounded.claims:
+        source = citations[claim['source'] - 1]
+        claims.append({'text': claim['text'], 'quote': claim['quote'],
+                       'passage': claim['source'], 'page': source['page'],
+                       'source_sha256': source['source_sha256']})
+    return {'composer': 'extractive', 'status': grounded.status, 'claims': claims,
+            'warning': EXTRACTIVE_WARNING}
+
+
 def check_hash(value):
     if not isinstance(value, str) or not HASH_RE.fullmatch(value):
         raise ValueError('document id must be a lowercase SHA-256 hex digest')
@@ -310,8 +342,13 @@ class Library:
                    and m.source == citation.source_sha256 for m in matches)
 
     def ask(self, question, min_score=DEFAULT_MIN_SCORE, k=3, method='dense',
-            rerank=False, gate='cosine', ce_min_score=DEFAULT_CE_MIN_SCORE):
+            rerank=False, gate='cosine', ce_min_score=DEFAULT_CE_MIN_SCORE,
+            compose=False, max_claims=3):
         threshold = check_min_score(min_score)
+        if type(compose) is not bool:
+            raise ValueError('compose must be true or false')
+        if type(max_claims) is not int or not 1 <= max_claims <= 10:
+            raise ValueError('max_claims must be 1-10')
         if gate not in ('cosine', 'ce'):
             raise ValueError("gate must be 'cosine' or 'ce'")
         if isinstance(ce_min_score, bool) or not isinstance(ce_min_score, (int, float)) \
@@ -345,11 +382,14 @@ class Library:
         for citation in answer['citations']:
             if not self._bound(Citation(**citation), matches):
                 raise RuntimeError('internal citation failed validation')
-        return {'documents': len(self.documents()), 'chunks': len(index.chunks),
-                'method': method, 'rerank': rerank, 'gate': gate,
-                'ce_score': ce_score,
-                'ce_min_score': float(ce_min_score) if gate == 'ce' else None,
-                **answer}
+        result = {'documents': len(self.documents()), 'chunks': len(index.chunks),
+                  'method': method, 'rerank': rerank, 'gate': gate,
+                  'ce_score': ce_score,
+                  'ce_min_score': float(ce_min_score) if gate == 'ce' else None,
+                  **answer}
+        if compose:
+            result['composed'] = compose_answer(question, result, max_claims=max_claims)
+        return result
 
     def remove(self, sha):
         path = self._path(sha)  # validates before any filesystem use
@@ -385,6 +425,10 @@ def main():
     p_ask.add_argument('--gate', choices=('cosine', 'ce'), default='cosine',
                        help="Evidence gate: dense cosine (default) or the cross-encoder score ('ce' needs --rerank; conservative, abstains often)")
     p_ask.add_argument('--ce-min-score', type=float, default=DEFAULT_CE_MIN_SCORE)
+    p_ask.add_argument('--compose', action='store_true',
+                       help='Compose an answer from the cited sentences (offline, no model)')
+    p_ask.add_argument('--max-claims', type=int, default=3,
+                       help='Most sentences to include when composing (1-10)')
     p_ask.add_argument('--cache-dir')
     p_ask.add_argument('--offline', action='store_true')
     p_rm = sub.add_parser('remove', help='Remove a document by its SHA-256')
@@ -408,7 +452,8 @@ def main():
             lib = Library(args.store, cache_dir=args.cache_dir, offline=args.offline)
             out = lib.ask(args.question, args.min_score, args.k,
                           method=args.method, rerank=args.rerank,
-                          gate=args.gate, ce_min_score=args.ce_min_score)
+                          gate=args.gate, ce_min_score=args.ce_min_score,
+                          compose=args.compose, max_claims=args.max_claims)
         else:
             out = {'removed': Library(args.store).remove(args.sha256)}
     except (DocumentError, OSError, ValueError, RuntimeError, ImportError) as exc:

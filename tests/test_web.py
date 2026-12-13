@@ -100,13 +100,21 @@ class StubLibrary:
         return meta
 
     def ask(self, question, min_score=0.34, k=3, method='dense', rerank=False,
-            gate='cosine', ce_min_score=8.0):
+            gate='cosine', ce_min_score=8.0, compose=False, max_claims=3):
         if question == 'explode':
             raise RuntimeError('model blew up')
-        return {'status': 'answered', 'question': question,
-                'documents': len(self.docs), 'chunks': 0,
-                'min_score': min_score, 'k': k, 'method': method,
-                'rerank': rerank, 'citations': []}
+        out = {'status': 'answered', 'question': question,
+               'documents': len(self.docs), 'chunks': 0,
+               'min_score': min_score, 'k': k, 'method': method,
+               'rerank': rerank, 'citations': []}
+        if compose:
+            out['composed'] = {'composer': 'extractive', 'status': 'answered',
+                               'claims': [{'text': 'quoted sentence here',
+                                           'quote': 'quoted sentence here',
+                                           'passage': 1, 'page': 3,
+                                           'source_sha256': 'ab' * 32}],
+                               'max_claims': max_claims, 'warning': 'w'}
+        return out
 
 
 class ExplodingDocumentsLibrary(StubLibrary):
@@ -207,12 +215,35 @@ class LibraryWebTests(unittest.TestCase):
         self.assertEqual(
             self.request(port, 'POST', '/library/ask?q=x&ce_min_score=high')[0], 400)
 
+    def test_ask_compose_passed_through(self):
+        port = self.start()
+        status, data = self.request(port, 'POST', '/library/ask?q=refund%3F&compose=true&max_claims=2')
+        self.assertEqual(status, 200)
+        payload = json.loads(data)
+        self.assertEqual(payload['composed']['max_claims'], 2)
+        self.assertEqual(payload['composed']['composer'], 'extractive')
+        status, data = self.request(port, 'POST', '/library/ask?q=refund%3F')
+        self.assertEqual(status, 200)
+        self.assertNotIn('composed', json.loads(data))
+
+    def test_ask_bad_compose_400(self):
+        port = self.start()
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&compose=maybe')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&compose=1')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&compose=true&max_claims=0')[0], 400)
+        self.assertEqual(
+            self.request(port, 'POST', '/library/ask?q=x&compose=true&max_claims=lots')[0], 400)
+
     def test_library_page_has_retrieval_controls(self):
         status, data = self.request(self.start(), 'GET', '/')
         self.assertEqual(status, 200)
         self.assertIn(b'id="method"', data)
         self.assertIn(b'id="rerank"', data)
         self.assertIn(b'value="hybrid"', data)
+        self.assertIn(b'id="compose"', data)
 
     def test_ask_blank_and_bad_k_400(self):
         port = self.start()

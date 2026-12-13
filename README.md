@@ -270,8 +270,30 @@ composer validation. **No real language model has been run through the Ollama
 path here (no Ollama in the build environment), so model answer quality and
 faithfulness rates are unmeasured.** A verified quote proves the words exist
 in the passage, not that the claim follows from them; on the extractive path
-the claim text is the quote, so that gap does not apply there. Not wired into
-the web UI/API.
+the claim text is the quote, so that gap does not apply there.
+
+### Composed answers in the library API, UI and CLI (Day 20)
+
+The extractive composer is now wired into the library surfaces as an opt-in, so
+the same cited passages can come back as a short quoted answer:
+
+- `Library.ask(..., compose=True, max_claims=3)` adds a `composed` block:
+  `{composer: 'extractive', status, claims: [{text, quote, passage, page,
+  source_sha256}], warning}`. Each claim is a verbatim sentence copied from one
+  citation and carries that citation's page and document hash. Only passages
+  that already passed the abstention gate are candidates, so composing can never
+  widen what counts as evidence, and an empty claim list means the gate or the
+  question found nothing. `composed` is present whenever `compose=True`, even
+  when the gate abstained, so a client has one shape to read.
+- FastAPI: `POST /ask` takes `compose` (bool, default false) and `max_claims`
+  (1-10, default 3); the stdlib UI's `POST /library/ask` takes
+  `compose=true|false` and `max_claims` and rejects anything else with a 400.
+- Browser UI: a *compose* checkbox under the retrieval controls renders the
+  claims as a numbered list with page and document prefix, plus the warning
+  that a quoted sentence can still miss the question.
+- CLI: `python -m docchat.library ask STORE "question" --compose [--max-claims N]`.
+
+Composition runs offline with no model and no extra dependency.
 
 ## Tool-calling agent loop (hand-written, no framework)
 
@@ -299,7 +321,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **227 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **239 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI
