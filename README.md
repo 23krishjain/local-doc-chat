@@ -199,8 +199,8 @@ The last row re-scores the 30 hybrid candidates with a local cross-encoder
 eval with `--rerank`). Reading it honestly: reranking raised MRR (0.350 to 0.380)
 and recall@3/@5, but recall@1 did not move and recall@10 only matches BM25. With
 31 questions, a difference of one or two questions is noise. The set is small
-and author-labelled; it is not a general benchmark. There is no generated-answer
-path in the UI or API yet.
+and author-labelled; it is not a general benchmark. Answer-level numbers for the
+offline composer are measured separately, below.
 
 ## Persistent vector store and HNSW index
 
@@ -294,6 +294,28 @@ the same cited passages can come back as a short quoted answer:
 - CLI: `python -m docchat.library ask STORE "question" --compose [--max-claims N]`.
 
 Composition runs offline with no model and no extra dependency.
+
+### Measuring the composed answer (Day 21)
+
+`eval/answer_eval.py` asks the next question after the retrieval study: once the
+composer turns passages into an answer, is the labelled evidence still there?
+Same four-paper corpus and the same 46 author-labelled questions as the gate
+study, hybrid retrieval, k=3, chunk 300/50.
+
+| run | evidence in retrieved passages | evidence in the answer | answerable with no answer | unanswerable abstained |
+| --- | --- | --- | --- | --- |
+| shipped path (0.34 cosine gate, then compose) | 13/31 | 11/31 | 0/31 | 13/15 |
+| raw composer, no gate | 13/31 | 11/31 | 0/31 | 2/15 |
+
+Read it honestly: composition loses two of the thirteen evidence hits it is
+handed (it selects sentences, it cannot add evidence), and it has almost no
+abstention ability of its own. All of the abstention in the shipped path comes
+from the cosine gate in front of it, which is why the app gates first and
+composes second. 11/31 is not a good answer rate; it is what a sentence-selection
+composer gets on questions whose labelled evidence is only retrieved 13 times out
+of 31. Numbers are in `eval/answer-results.json` and
+`eval/answer-results-nogate.json`; both are reproducible with
+`python eval/answer_eval.py --download /tmp/corpus`.
 
 ## Tool-calling agent loop (hand-written, no framework)
 
