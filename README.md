@@ -295,27 +295,38 @@ the same cited passages can come back as a short quoted answer:
 
 Composition runs offline with no model and no extra dependency.
 
-### Measuring the composed answer (Day 21)
+### Measuring the composed answer (Days 21-22)
 
 `eval/answer_eval.py` asks the next question after the retrieval study: once the
 composer turns passages into an answer, is the labelled evidence still there?
 Same four-paper corpus and the same 46 author-labelled questions as the gate
-study, hybrid retrieval, k=3, chunk 300/50.
+study, hybrid retrieval, chunk 300/50, 0.34 cosine gate then compose (the
+shipped order).
 
 | run | evidence in retrieved passages | evidence in the answer | answerable with no answer | unanswerable abstained |
 | --- | --- | --- | --- | --- |
-| shipped path (0.34 cosine gate, then compose) | 13/31 | 11/31 | 0/31 | 13/15 |
-| raw composer, no gate | 13/31 | 11/31 | 0/31 | 2/15 |
+| k=3, no rerank (default path) | 13/31 | 12/31 | 0/31 | 13/15 |
+| k=5, no rerank | 15/31 | 12/31 | 0/31 | 13/15 |
+| k=3, reranked | 16/31 | 15/31 | 0/31 | 13/15 |
+| k=3, reranked, before the Day-22 splitter fix | 16/31 | 11/31 | 0/31 | 13/15 |
+| raw composer, no gate (Day 21) | 13/31 | 11/31 | 0/31 | 2/15 |
 
-Read it honestly: composition loses two of the thirteen evidence hits it is
-handed (it selects sentences, it cannot add evidence), and it has almost no
-abstention ability of its own. All of the abstention in the shipped path comes
-from the cosine gate in front of it, which is why the app gates first and
-composes second. 11/31 is not a good answer rate; it is what a sentence-selection
-composer gets on questions whose labelled evidence is only retrieved 13 times out
-of 31. Numbers are in `eval/answer-results.json` and
-`eval/answer-results-nogate.json`; both are reproducible with
-`python eval/answer_eval.py --download /tmp/corpus`.
+Read it honestly. Retrieval is the first bottleneck: the labelled evidence is in
+the top-3 passages only 13 times in 31 questions, and reranking lifts that to 16.
+The composer then keeps most of what it is handed (15 of 16 when reranked, 12 of
+13 by default), and it has almost no abstention ability of its own: all of the
+abstention in the shipped path is the cosine gate's work, which is why the app
+gates first and composes second. Raising k alone does not help the answer: more
+passages mean more candidate sentences, and the extra ones are not better.
+The Day-22 fix (sentence boundaries) is why the reranked row moved from 11 to 15:
+the splitter used to end a sentence at the decimal point, so the sentence
+carrying `Pdrop = 0.1`, `93.2` or `28.4 BLEU` was cut in half and could never
+quote the evidence. One question is noise on 31; five is not.
+
+Numbers are in `eval/answer-results.json` (default path),
+`eval/answer-rerank-results.json` (reranked) and `eval/answer-results-nogate.json`
+(no gate), all reproducible with
+`python eval/answer_eval.py --download /tmp/corpus [--rerank] [--k N]`.
 
 ## Tool-calling agent loop (hand-written, no framework)
 
@@ -343,7 +354,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **239 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **242 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI

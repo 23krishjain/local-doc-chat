@@ -125,13 +125,28 @@ def answer(question, passages, generator):
     return verify(generator(build_messages(question, passages)), passages)
 
 
-SENTENCE = re.compile(r'[^.!?]+[.!?]')
-
-
 def _sentences(text):
-    """Sentence spans of a passage; the whole passage if it has no end punctuation."""
-    found = [m.group(0) for m in SENTENCE.finditer(text)]
-    return found if found else [text]
+    """Sentence spans of a passage; the whole passage if it has no boundary.
+
+    A boundary is '.', '!' or '?' followed by whitespace or the end of the text.
+    Requiring that trailing whitespace is what keeps "0.1", "3.14" and "e.g." in
+    one piece: splitting there used to truncate the very number an answer needed
+    ("dropout rate Pdrop = 0." instead of "Pdrop = 0.1").
+    """
+    out, start = [], 0
+    for i, ch in enumerate(text):
+        if ch not in '.!?':
+            continue
+        following = text[i + 1] if i + 1 < len(text) else ''
+        if following and not following.isspace():
+            continue
+        out.append(text[start:i + 1])
+        start = i + 1
+    tail = text[start:]
+    if tail:
+        out.append(tail)
+    spans = [s.strip() for s in out if s.strip()]
+    return spans if spans else [text]
 
 
 def extractive(question, passages, *, max_claims=3):

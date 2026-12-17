@@ -198,6 +198,25 @@ class ExtractiveTests(unittest.TestCase):
         self.assertNotIn('Yes.', quotes)
         self.assertIn('Shipping is free for every order placed today.', quotes)
 
+    def test_decimals_do_not_end_a_sentence(self):
+        passages = ['For the base model, we use a rate of Pdrop = 0.1 in every layer.']
+        r = extractive('What dropout rate was used for the base model?', passages)
+        self.assertEqual(r.status, 'answered')
+        self.assertIn('Pdrop = 0.1', r.claims[0]['quote'])
+
+    def test_abbreviations_do_not_end_a_sentence(self):
+        passages = ['See e.g. the appendix for the full table of results.']
+        r = extractive('Where is the full table of results?', passages)
+        self.assertEqual(r.status, 'answered')
+        self.assertIn('appendix', r.claims[0]['quote'])
+        self.assertGreater(len(r.claims[0]['quote'].split()), 4)
+
+    def test_newlines_do_not_split_a_sentence(self):
+        passages = ['Refunds and support\nRefund requests must be made within 7 days.']
+        r = extractive('What is the refund window?', passages)
+        self.assertEqual(r.status, 'answered')
+        self.assertIn('within 7 days', r.claims[0]['quote'])
+
     def test_passage_without_punctuation_is_one_candidate(self):
         passages = ['free shipping on orders over fifty dollars']
         r = extractive('shipping orders', passages)

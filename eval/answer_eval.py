@@ -21,9 +21,16 @@ This measures evidence handling, NOT answer quality in general: a quoted
 sentence that contains the evidence can still be a poor answer, and 46
 author-labelled questions over four papers are a sanity check, not a benchmark.
 
+--chunk/--overlap change the chunking and --rerank adds the cross-encoder before
+composition. Keep --chunk small enough that a chunk stays under the embedder's
+256-token limit: 600 characters of dense arXiv text already exceeds it and the
+embedder refuses the batch.
+
 Run from repo root:
   python eval/answer_eval.py --download /tmp/corpus --cache-dir /tmp/models \
       --out eval/answer-results.json
+  python eval/answer_eval.py --download /tmp/corpus --cache-dir /tmp/models \
+      --rerank --out eval/answer-rerank-results.json
 """
 import argparse
 import json
@@ -36,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from docchat.answer import DEFAULT_MIN_SCORE
 from docchat.generate import extractive
 from docchat.pdf import chunk_pages, read_pdf
+from docchat.rerank import CrossEncoder
 from docchat.search import Index, LocalEmbedder
 
 root = Path(__file__).resolve().parents[1]
@@ -64,6 +72,11 @@ def main():
     ap.add_argument('--k', type=int, default=3)
     ap.add_argument('--method', default='hybrid', choices=('dense', 'bm25', 'hybrid'))
     ap.add_argument('--out', default='eval/answer-results.json')
+    ap.add_argument('--chunk', type=int, default=CHUNK, help='Chunk size in characters')
+    ap.add_argument('--overlap', type=int, default=OVERLAP, help='Chunk overlap in characters')
+    ap.add_argument('--rerank', action='store_true',
+                    help='Rerank the first-stage candidates with the local cross-encoder')
+    ap.add_argument('--rerank-depth', type=int, default=30)
     ap.add_argument('--min-score', type=float, default=DEFAULT_MIN_SCORE,
                     help='Dense-cosine gate applied to the top match before composing, '
                          'as Library.ask does (the shipped path)')
@@ -75,12 +88,21 @@ def main():
     if a.no_gate:
         a.min_score = None
 
+    if not 50 <= a.chunk <= 2000:
+        raise SystemExit('--chunk must be 50-2000')
+    if not 0 <= a.overlap < a.chunk:
+        raise SystemExit('--overlap must be 0 up to chunk size')
+
     pages = load_corpus(Path(a.download), True)
     chunks = []
     for pid in ARXIV:
-        for chunk in chunk_pages(pages[pid], size=CHUNK, overlap=OVERLAP):
+        for chunk in chunk_pages(pages[pid], size=a.chunk, overlap=a.overlap):
             chunks.append((pid, chunk))
     index = Index([c for _, c in chunks], LocalEmbedder(cache_dir=a.cache_dir))
+    scorer = None
+    if a.rerank:
+        cross = CrossEncoder(cache_dir=a.cache_dir)
+        scorer = cross.scores
 
     def compose(question, matches):
         """Same order as the app: gate first, then compose the surviving passages."""
@@ -97,7 +119,8 @@ def main():
 
     rows = []
     for pid, question, evidence in answerable:
-        matches = index.search(question, k=a.k, method=a.method)
+        matches = index.search(question, k=a.k, method=a.method, rerank=scorer,
+                               rerank_depth=max(a.k, a.rerank_depth))
         texts = [m.text for m in matches]
         composed, claims = compose(question, matches)
         wanted = norm(evidence)
@@ -112,7 +135,8 @@ def main():
 
     abstained = []
     for question in unanswerable:
-        matches = index.search(question, k=a.k, method=a.method)
+        matches = index.search(question, k=a.k, method=a.method, rerank=scorer,
+                               rerank_depth=max(a.k, a.rerank_depth))
         composed, claims = compose(question, matches)
         abstained.append({'question': question, 'abstained': not claims,
                           'claims': claims})
@@ -127,6 +151,9 @@ def main():
         'chunks': len(chunks),
         'method': a.method,
         'k': a.k,
+        'chunk': a.chunk,
+        'overlap': a.overlap,
+        'rerank': bool(a.rerank),
         'gate_min_score': None if a.no_gate else a.min_score,
         'answerable_questions': n,
         'evidence_in_retrieval': hit_retrieval,
