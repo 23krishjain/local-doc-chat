@@ -34,7 +34,7 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     k: int = Field(default=3, ge=1, le=20)
     method: Literal['dense', 'bm25', 'hybrid'] = 'dense'
-    rerank: bool = False
+    rerank: bool = True
     gate: Literal['cosine', 'ce'] = 'cosine'
     ce_min_score: float | None = None
     compose: bool = False

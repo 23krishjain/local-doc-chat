@@ -420,10 +420,12 @@ def main():
     p_ask.add_argument('--k', type=int, default=3)
     p_ask.add_argument('--min-score', type=float, default=DEFAULT_MIN_SCORE)
     p_ask.add_argument('--method', choices=('dense', 'bm25', 'hybrid'), default='dense')
-    p_ask.add_argument('--rerank', action='store_true',
-                       help='Rerank top passages with the local cross-encoder (slower)')
+    p_ask.add_argument('--no-rerank', dest='rerank', action='store_false',
+                       help='Skip the cross-encoder rerank (default is to rerank: it measured '
+                            '12/31 vs 15/31 evidence in the answer, and costs about 0.4 s per query)')
+    p_ask.set_defaults(rerank=True)
     p_ask.add_argument('--gate', choices=('cosine', 'ce'), default='cosine',
-                       help="Evidence gate: dense cosine (default) or the cross-encoder score ('ce' needs --rerank; conservative, abstains often)")
+                       help="Evidence gate: dense cosine (default) or the cross-encoder score ('ce' needs the rerank step; conservative, abstains often)")
     p_ask.add_argument('--ce-min-score', type=float, default=DEFAULT_CE_MIN_SCORE)
     p_ask.add_argument('--compose', action='store_true',
                        help='Compose an answer from the cited sentences (offline, no model)')

@@ -328,6 +328,28 @@ Numbers are in `eval/answer-results.json` (default path),
 (no gate), all reproducible with
 `python eval/answer_eval.py --download /tmp/corpus [--rerank] [--k N]`.
 
+### Rerank is the default in the app, and it costs 0.4 s (Day 23)
+
+Because the reranked row is three evidence hits better, the three app surfaces
+now rerank by default: the library CLI (turn it off with `--no-rerank`), the
+browser UI (checkbox on, labelled with the cost) and `POST /ask` in the FastAPI
+app (`"rerank": false` to turn it off). The Python API `Library.ask` keeps
+`rerank=False` as its default, because a library call should not quietly load a
+second model.
+
+Measured on the same 1156-chunk corpus, 46 questions, k=3, hybrid:
+
+| step | mean | p50 | p95 |
+| --- | --- | --- | --- |
+| retrieval only | 24 ms | 21 ms | 34 ms |
+| with cross-encoder rerank | 396 ms | 382 ms | 554 ms |
+
+So reranking adds about 0.37 s per question here, a 16x increase on the retrieval
+step and still under half a second, which is why it is the default in an
+interactive app and not in a batch job. Loading the cross-encoder model costs
+2.3 s once per process when it is already cached, and a one-time model download
+the first time it is ever used.
+
 ## Tool-calling agent loop (hand-written, no framework)
 
 `docchat/agent.py`: each step a local model returns one JSON action

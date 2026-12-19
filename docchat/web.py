@@ -85,7 +85,7 @@ upload leaves your computer.</p>
 <option value="bm25">bm25 (keyword)</option>
 <option value="hybrid">hybrid (dense + bm25)</option>
 </select>
-<label><input type="checkbox" id="rerank"> rerank top passages with the cross-encoder (slower)</label>
+<label><input type="checkbox" id="rerank" checked> rerank top passages with the cross-encoder (on by default: better answers, about 0.4 s slower)</label>
 <label class="block"><input type="checkbox" id="compose"> compose an answer from the cited sentences (offline, no model)</label></p>
 <button id="ask">Ask</button>
 <pre id="out" aria-live="polite"></pre>
@@ -336,7 +336,7 @@ def make_handler(answer_func=None, library=None, max_bytes=MAX_PDF_BYTES,
                 if method not in ('dense', 'bm25', 'hybrid'):
                     self._json(400, {'error': "method must be 'dense', 'bm25' or 'hybrid'"})
                     return
-                rerank_param = params.get('rerank', ['false'])[0]
+                rerank_param = params.get('rerank', ['true'])[0]
                 if rerank_param not in ('true', 'false'):
                     self._json(400, {'error': "rerank must be 'true' or 'false'"})
                     return

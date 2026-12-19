@@ -196,7 +196,9 @@ class LibraryWebTests(unittest.TestCase):
         status, data = self.request(port, 'POST', '/library/ask?q=refund%3F')
         self.assertEqual(status, 200)
         payload = json.loads(data)
-        self.assertEqual((payload['method'], payload['rerank']), ('dense', False))
+        self.assertEqual((payload['method'], payload['rerank']), ('dense', True))
+        status, data = self.request(port, 'POST', '/library/ask?q=refund%3F&rerank=false')
+        self.assertEqual(json.loads(data)['rerank'], False)
 
     def test_ask_bad_method_or_rerank_400(self):
         port = self.start()
@@ -241,7 +243,7 @@ class LibraryWebTests(unittest.TestCase):
         status, data = self.request(self.start(), 'GET', '/')
         self.assertEqual(status, 200)
         self.assertIn(b'id="method"', data)
-        self.assertIn(b'id="rerank"', data)
+        self.assertIn(b'id="rerank" checked', data)
         self.assertIn(b'value="hybrid"', data)
         self.assertIn(b'id="compose"', data)
 

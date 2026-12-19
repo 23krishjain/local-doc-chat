@@ -115,7 +115,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual((response.json()['method'], response.json()['rerank']), ('hybrid', True))
         default = self.client.post('/ask', json={'question': 'refund?'}).json()
-        self.assertEqual((default['method'], default['rerank']), ('dense', False))
+        self.assertEqual((default['method'], default['rerank']), ('dense', True))
 
     def test_ask_rejects_bad_retrieval_options(self):
         for body in ({'method': 'fuzzy'}, {'rerank': 'yes'}, {'rerank': 1}, {'method': None},
