@@ -97,6 +97,83 @@ def chunk_pages(pages, *, size=1000, overlap=150, source=''):
     return chunks
 
 
+def _sentence_spans(text):
+    """(start, end) spans that end after '.', '!' or '?' plus whitespace, or at a newline.
+
+    A full stop followed immediately by another character is not a boundary, so
+    "Pdrop = 0.1" stays in one piece; the same rule the extractive composer uses.
+    """
+    spans, start, i, n = [], 0, 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '\n':
+            spans.append((start, i))
+            start = i + 1
+        elif ch in '.!?':
+            following = text[i + 1] if i + 1 < n else ''
+            if not following or following.isspace():
+                spans.append((start, i + 1))
+                start = i + 1
+        i += 1
+    if start < n:
+        spans.append((start, n))
+    return [(a, b) for a, b in spans if text[a:b].strip()]
+
+
+def chunk_pages_sentences(pages, *, target=300, overlap_sentences=1, hard_max=500, source=''):
+    """Sentence-aware chunks: pack whole sentences up to `target` characters.
+
+    Unlike fixed character windows this never cuts a sentence in half, so a chunk
+    is quotable as evidence and a decimal like 0.1 cannot be separated from its
+    number. A single sentence longer than `hard_max` is split at whitespace,
+    because the embedding model refuses inputs over 256 tokens and a very long
+    sentence would break it. Offsets still refer to the exact page text, so
+    citations remain byte-bound. Never crosses a physical page.
+    """
+    if target <= 0 or hard_max <= 0:
+        raise ValueError('require target > 0 and hard_max > 0')
+    if type(overlap_sentences) is not int or not 0 <= overlap_sentences <= 5:
+        raise ValueError('overlap_sentences must be 0-5')
+    chunks = []
+    for page in pages:
+        if page.status != 'text':
+            continue
+        text = page.text
+        pieces = []
+        for a, b in _sentence_spans(text):
+            while b - a > hard_max:
+                cut = text.rfind(' ', a + 1, a + hard_max)
+                if cut <= a:
+                    cut = a + hard_max
+                pieces.append((a, cut))
+                a = cut + 1 if cut < b else cut
+            if b - a > 0:
+                pieces.append((a, b))
+        current, size = [], 0
+        last_emitted = None
+        for piece in pieces:
+            length = piece[1] - piece[0]
+            if current and size + length > target:
+                chunk = Chunk(page.page, current[0][0], current[-1][1],
+                              text[current[0][0]:current[-1][1]], source)
+                if chunk.text.strip() and chunk.text != last_emitted:
+                    chunks.append(chunk)
+                    last_emitted = chunk.text
+                carry = current[-overlap_sentences:] if overlap_sentences else []
+                if sum(b - a for a, b in carry) >= target:
+                    carry = []          # a piece at least as big as a chunk: no carry
+                current = list(carry)
+                size = sum(b - a for a, b in current)
+            current.append(piece)
+            size += length
+        if current:
+            chunk = Chunk(page.page, current[0][0], current[-1][1],
+                          text[current[0][0]:current[-1][1]], source)
+            if chunk.text.strip() and chunk.text != last_emitted:
+                chunks.append(chunk)
+    return chunks
+
+
 def main():
     parser = argparse.ArgumentParser(description='Extract local PDF text and page-linked chunks (no OCR).')
     parser.add_argument('pdf')

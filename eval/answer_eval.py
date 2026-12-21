@@ -42,7 +42,7 @@ import urllib.request
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from docchat.answer import DEFAULT_MIN_SCORE
 from docchat.generate import extractive
-from docchat.pdf import chunk_pages, read_pdf
+from docchat.pdf import chunk_pages, chunk_pages_sentences, read_pdf
 from docchat.rerank import CrossEncoder
 from docchat.search import Index, LocalEmbedder
 
@@ -77,6 +77,8 @@ def main():
     ap.add_argument('--rerank', action='store_true',
                     help='Rerank the first-stage candidates with the local cross-encoder')
     ap.add_argument('--rerank-depth', type=int, default=30)
+    ap.add_argument('--chunker', choices=('chars', 'sentences'), default='chars',
+                    help='chars: fixed character windows; sentences: pack whole sentences')
     ap.add_argument('--min-score', type=float, default=DEFAULT_MIN_SCORE,
                     help='Dense-cosine gate applied to the top match before composing, '
                          'as Library.ask does (the shipped path)')
@@ -96,7 +98,11 @@ def main():
     pages = load_corpus(Path(a.download), True)
     chunks = []
     for pid in ARXIV:
-        for chunk in chunk_pages(pages[pid], size=a.chunk, overlap=a.overlap):
+        if a.chunker == 'sentences':
+            made = chunk_pages_sentences(pages[pid], target=a.chunk, overlap_sentences=1)
+        else:
+            made = chunk_pages(pages[pid], size=a.chunk, overlap=a.overlap)
+        for chunk in made:
             chunks.append((pid, chunk))
     index = Index([c for _, c in chunks], LocalEmbedder(cache_dir=a.cache_dir))
     scorer = None
@@ -152,6 +158,7 @@ def main():
         'method': a.method,
         'k': a.k,
         'chunk': a.chunk,
+        'chunker': a.chunker,
         'overlap': a.overlap,
         'rerank': bool(a.rerank),
         'gate_min_score': None if a.no_gate else a.min_score,

@@ -328,6 +328,31 @@ Numbers are in `eval/answer-results.json` (default path),
 (no gate), all reproducible with
 `python eval/answer_eval.py --download /tmp/corpus [--rerank] [--k N]`.
 
+### Sentence-aware chunking (Day 24)
+
+`docchat/pdf.py` has a second chunker, `chunk_pages_sentences(pages, target=300,
+overlap_sentences=1, hard_max=500)`: it packs whole sentences up to a target
+instead of cutting a fixed character window, so a chunk never splits a sentence
+or a decimal, and offsets still refer to the exact page text. `eval/answer_eval.py
+--chunker sentences` measures it on the same corpus and questions.
+
+| chunker | chunks | evidence in retrieved passages | evidence in the answer |
+| --- | --- | --- | --- |
+| characters 300/50 (default) | 1156 | 13/31 | 12/31 |
+| characters 300/50 + rerank | 1156 | 16/31 | 15/31 |
+| sentences target 200 | 2200 | 11/31 | 11/31 |
+| sentences target 300 | 1238 | 14/31 | 12/31 |
+| sentences target 400 | 863 | 16/31 | 12/31 |
+| sentences target 400 + rerank | 863 | 21/31 | 15/31 |
+
+Sentence chunks at 400 find five more evidence passages than character chunks
+once reranked (21 against 16) with a quarter fewer chunks, and the answer rate is
+unchanged at 15/31, which says the composer is the limit again at that point. Two
+honest limits: sentence chunks at target 500 are refused by the embedding model
+(over 256 tokens on dense text), and the library still uses its 500-character
+window, because switching its default means a token-aware cap and a cache-version
+bump so stored chunks are rebuilt. That switch is not in this change.
+
 ### Rerank is the default in the app, and it costs 0.4 s (Day 23)
 
 Because the reranked row is three evidence hits better, the three app surfaces
@@ -376,7 +401,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **242 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **253 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI
