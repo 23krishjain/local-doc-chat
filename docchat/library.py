@@ -19,10 +19,12 @@ import tempfile
 
 from .answer import (DEFAULT_MIN_SCORE, DEFAULT_CE_MIN_SCORE, Citation,
                      build_answer, check_min_score)
-from .pdf import Chunk, DocumentError, read_pdf, chunk_pages
+from .pdf import Chunk, DocumentError, chunk_document, read_pdf
 from .search import Index, LocalEmbedder, MODEL, unit
 
-CACHE_VERSION = 1
+# 2: sentence chunks replace the 500-character window, so caches written by the
+# older chunking are rebuilt on open instead of being trusted.
+CACHE_VERSION = 2
 MAX_TOTAL_CHUNKS = 5000
 MAX_CACHE_FILE_BYTES = 50 * 1024 * 1024
 HASH_RE = re.compile(r'[0-9a-f]{64}')
@@ -176,7 +178,7 @@ class Library:
             if self.ocr:
                 from .ocr import fill_textless_pages
                 pages, ocr_pages = fill_textless_pages(snapshot, pages)
-        chunks = chunk_pages(pages, size=500, overlap=75, source=digest)
+        chunks = chunk_document(pages, source=digest)
         meta = {'version': CACHE_VERSION, 'model': MODEL, 'source_sha256': digest,
                 'pages': len(pages),
                 'extraction': 'tesseract-eng-v1' if self.ocr else 'text',

@@ -64,6 +64,43 @@ class LibraryTests(unittest.TestCase):
         self.assertFalse(second['embedded'])
         self.assertEqual(self.embedder.calls, calls)
 
+    def test_chunks_are_sentence_aware(self):
+        sentences = [
+            'Shipping is free for orders over fifty dollars and takes three days.',
+            'Refunds take five business days and need the original receipt.',
+            'The dropout rate Pdrop = 0.1 applies to every layer of the model.',
+            'Support answers messages between nine in the morning and five in the evening.',
+            'Bulk orders of more than a hundred units get a separate price list.',
+            'Damaged items must be photographed before they are returned to the warehouse.',
+            'Every request gets a ticket number so the history stays in one place.',
+        ]
+        data = pdf_bytes(self.tmp.name, 'sentences.pdf', [' '.join(sentences)])
+        from docchat.pdf import chunk_document, read_pdf
+        page_text = read_pdf(Path(self.tmp.name) / 'sentences.pdf')[0].text
+        made = chunk_document([read_pdf(Path(self.tmp.name) / 'sentences.pdf')[0]])
+        self.assertGreater(len(made), 1)
+        for chunk in made:
+            self.embedder.table.setdefault(chunk.text, [0.0, 1.0])
+        lib = self.library()
+        lib.add_bytes(data)
+        chunks = lib.index().chunks
+        self.assertEqual(len(chunks), len(made))
+        for chunk in chunks:
+            self.assertEqual(page_text[chunk.start:chunk.end], chunk.text)
+            self.assertIn(chunk.text.strip()[-1], '.!?', 'chunk ends mid-sentence')
+        self.assertTrue(any('Pdrop = 0.1' in c.text for c in chunks))
+
+    def test_cache_written_by_the_older_chunking_is_rebuilt(self):
+        lib = self.library()
+        first = lib.add_bytes(self.alpha)
+        self.assertTrue(first['embedded'])
+        cache_path = self.store / (self.sha_a + '.json')
+        payload = json.loads(cache_path.read_text())
+        payload['version'] = libmod.CACHE_VERSION - 1
+        cache_path.write_text(json.dumps(payload))
+        again = self.library().add_bytes(self.alpha)
+        self.assertTrue(again['embedded'], 'an old cache version must be recomputed')
+
     def test_index_loads_without_embedder(self):
         self.library().add_bytes(self.alpha)
         fresh = Library(self.store)  # no embedder: cache must suffice

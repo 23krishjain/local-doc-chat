@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import sys
 
-from .pdf import DocumentError, read_pdf, chunk_pages
+from .pdf import DocumentError, chunk_document, read_pdf
 from .search import Index, LocalEmbedder, Match, MODEL
 
 # Separates the included 8-question, two-page synthetic fixture only. Cosine
@@ -96,7 +96,7 @@ def answer_bytes(data, question, *, min_score=DEFAULT_MIN_SCORE, k=3,
         snapshot = Path(tmp) / 'source.pdf'
         snapshot.write_bytes(data)
         pages = read_pdf(snapshot)
-    chunks = chunk_pages(pages, size=500, overlap=75)
+    chunks = chunk_document(pages)
     if len(chunks) > 2000:
         raise DocumentError('too many chunks for this small in-memory index')
     embedder = LocalEmbedder(cache_dir, offline) if chunks else None

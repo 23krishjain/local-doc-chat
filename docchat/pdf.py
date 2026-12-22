@@ -174,6 +174,21 @@ def chunk_pages_sentences(pages, *, target=300, overlap_sentences=1, hard_max=50
     return chunks
 
 
+# The measured default: whole sentences up to 400 characters. Sentence chunks at
+# 400 with the cross-encoder retrieved the labelled evidence 21/31 times against
+# 16/31 for the old 500-character window, with a quarter fewer chunks, and 500
+# is refused by the embedding model on dense text (see docs/day-24).
+DEFAULT_CHUNK_TARGET = 400
+DEFAULT_CHUNK_HARD_MAX = 400
+
+
+def chunk_document(pages, *, source=''):
+    """The chunking every part of the app uses for a document's pages."""
+    return chunk_pages_sentences(pages, target=DEFAULT_CHUNK_TARGET,
+                                 overlap_sentences=1,
+                                 hard_max=DEFAULT_CHUNK_HARD_MAX, source=source)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Extract local PDF text and page-linked chunks (no OCR).')
     parser.add_argument('pdf')

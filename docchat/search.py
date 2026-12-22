@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import sys
 
-from .pdf import DocumentError, read_pdf, chunk_pages
+from .pdf import chunk_document, DocumentError, read_pdf, chunk_pages
 
 MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
 
@@ -137,7 +137,7 @@ def main():
             snapshot = Path(tmp) / 'source.pdf'; snapshot.write_bytes(data)
             pages = read_pdf(snapshot)
         digest = hashlib.sha256(data).hexdigest()
-        chunks = chunk_pages(pages, size=500, overlap=75, source=digest)
+        chunks = chunk_document(pages, source=digest)
         if len(chunks) > 2000:
             raise DocumentError('too many chunks for this small in-memory index')
         embedder = LocalEmbedder(args.cache_dir, args.offline) if chunks else None
