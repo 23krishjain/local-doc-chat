@@ -357,6 +357,29 @@ rebuilds its chunks on the next add instead of trusting them, and there is a tes
 for exactly that. Existing stores pay one re-embed on first open after the
 upgrade; that is the honest cost of changing how documents are cut.
 
+### Answer selection: three ideas, one question of difference (Day 26)
+
+With sentence chunks and rerank, retrieval hands the composer 21 of 31 labelled
+evidence passages and the composer quoted 15. `eval/selection_eval.py` tests
+whether that gap is a scoring problem, over the same retrieved passages:
+
+| selection strategy | evidence in the answer |
+| --- | --- |
+| lexical overlap / sqrt(length) (previous default) | 15/31 |
+| plus a small bonus for better-ranked passages (shipped) | 16/31 |
+| plus rarity weighting of query terms | 16/31 |
+| candidate sentences scored by the cross-encoder | 16/31 |
+
+All four land within one question, which is noise on 31 questions. So selection
+scoring is not the bottleneck: the remaining misses are answers whose number sits
+in a neighbouring sentence or a table row, and reordering the candidates the
+composer already has cannot reach them. The passage-rank bonus is shipped anyway
+because it costs nothing and uses the ranking the retriever already computed
+instead of ignoring it, and because ties between two equally good sentences
+should go to the better-ranked passage. Numbers in
+`eval/answer-selection-results.json`; reproducible with
+`python eval/selection_eval.py --download /tmp/corpus`.
+
 ### Rerank is the default in the app, and it costs 0.4 s (Day 23)
 
 Because the reranked row is three evidence hits better, the three app surfaces
@@ -405,7 +428,7 @@ python -m unittest discover -s tests -v
 python eval/release_check.py --cache-dir .cache/fastembed
 ```
 
-The full suite has **255 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
+The full suite has **257 tests** (three need cached models and are skipped unless `DOCCHAT_MODEL_CACHE` is set), including real PDF extraction/rendering,
 HTTP/ASGI validation, malformed-cache handling, citation binding, and an actual
 English receipt OCR test when Tesseract is installed. Most retrieval/HTTP
 unit tests use stub embeddings; they do not establish model accuracy. CI

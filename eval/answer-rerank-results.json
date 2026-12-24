@@ -6,16 +6,17 @@
    "2005.11401",
    "2210.03629"
   ],
-  "chunks": 1156,
+  "chunks": 863,
   "method": "hybrid",
   "k": 3,
-  "chunk": 300,
+  "chunk": 400,
+  "chunker": "sentences",
   "overlap": 50,
   "rerank": true,
   "gate_min_score": 0.34,
   "answerable_questions": 31,
-  "evidence_in_retrieval": 16,
-  "evidence_in_answer": 15,
+  "evidence_in_retrieval": 21,
+  "evidence_in_answer": 16,
   "answerable_with_no_claims": 0,
   "unanswerable_questions": 15,
   "unanswerable_abstained": 13,
@@ -26,12 +27,12 @@
   {
    "question": "How many attention heads does the base Transformer use?",
    "paper": "1706.03762",
-   "evidence_in_retrieval": true,
-   "evidence_in_answer": true,
+   "evidence_in_retrieval": false,
+   "evidence_in_answer": false,
    "claims": [
-    "In this work we employ h = 8 parallel attention layers, or heads.",
-    "of single-head attention with full dimensionality.",
-    "In the Transformer this is\nreduced to a constant number of operations, albeit at the cost of reduced effective resolution due\nto averaging attention-weighted positions, an effect we counteract with Multi-Head Attention as\ndescribed in section 3.2."
+    "Bottom: Isolated attentions from just the word \u2018its\u2019 for attention heads 5\nand 6.",
+    "3.2.3 Applications of Attention in our Model\nThe Transformer uses multi-head attention in three different ways:\n\u2022 In \"encoder-decoder attention\" layers, the queries come from the previous decoder layer,",
+    "<EOS>\n<pad>\nFigure 4: Two attention heads, also in layer 5 of 6, apparently involved in anaphora resolution."
    ],
    "status": "answered"
   },
@@ -41,9 +42,9 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "We compute the dot products of the\nquery with all keys, divide each by \u221adk, and apply a softmax function to obtain the weights on the\nvalues.",
+    "To counteract this effect, we scale the dot products by 1\u221adk .",
     "We suspect that for large values of\ndk, the dot products grow large in magnitude, pushing the softmax function into regions where it has\nextremely small gradients 4.",
-    "We implement this\ninside of scaled dot-product attention by masking out (setting to \u2212\u221e) all values in the input\nof the softmax which correspond to illegal connections."
+    "We compute the dot products of the\nquery with all keys, divide each by \u221adk, and apply a softmax function to obtain the weights on the\nvalues."
    ],
    "status": "answered"
   },
@@ -51,11 +52,11 @@
    "question": "What BLEU score did the big model reach on English-to-German translation?",
    "paper": "1706.03762",
    "evidence_in_retrieval": true,
-   "evidence_in_answer": true,
+   "evidence_in_answer": false,
    "claims": [
-    "4 English-to-French translation task, our big model achieves a BLEU score of 41.0,\noutperforming all of the previously published single models, at less than 1/4 the training cost of the\nprevious state-of-the-art model.",
-    "Our model achieves 28.4 BLEU on the WMT 2014 English-\nto-German translation task, improving over the existing best results, including",
-    "On the WMT 2014 English-to-French translation task,\nour model establishes a new single-model state-of-the-art BLEU score of 41.8 after\ntraining for 3.5 days on eight GPUs, a small fraction of the training costs of the\nbest"
+    "On the WMT 2014 English-to-German translation task, the big transformer model (Transformer (big)\nin Table 2) outperforms the best previously reported models (including ensembles) by more than 2.0\nBLEU, establishing a new state-of-the-art BLEU score of 28.4.",
+    "On the WMT 2014 English-to-French translation task, our big model achieves a BLEU score of 41.0,\noutperforming all of the previously published single models, at less than 1/4 the training cost of the\nprevious state-of-the-art model.",
+    "On the WMT 2014 English-to-French translation task,\nour model establishes a new single-model state-of-the-art BLEU score of 41.8 after"
    ],
    "status": "answered"
   },
@@ -66,8 +67,8 @@
    "evidence_in_answer": true,
    "claims": [
     "The code we used to train and evaluate our models is available at https://github.com/\ntensorflow/tensor2tensor.",
-    "5.3 Optimizer\nWe us",
-    "5.3 Optimizer\nWe used the Adam optimizer [20] with \u03b21 = 0.9, \u03b22 = 0.98 and \u03f5 = 10\u22129."
+    "5.3 Optimizer\nWe used the Adam optimizer [20] with \u03b21 = 0.9, \u03b22 = 0.98 and \u03f5 = 10\u22129.",
+    "The big models were trained for 300,000 steps\n(3.5 days)."
    ],
    "status": "answered"
   },
@@ -77,7 +78,7 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "ined for English-to-French used\ndropout rate Pdrop = 0.1, instead of 0.3.",
+    "The Transformer (big) model trained for English-to-French used\ndropout rate Pdrop = 0.1, instead of 0.3.",
     "For the base model, we use a rate of\nPdrop = 0.1.",
     "For the base models, we used a single model obtained by averaging the last 5 checkpoints, which\nwere written at 10-minute intervals."
    ],
@@ -89,9 +90,9 @@
    "evidence_in_retrieval": false,
    "evidence_in_answer": false,
    "claims": [
-    "\u00b7 n \u00b7 d) O(1) O(n/r)\n3.5 Positional Encoding\nSince our model contains no recurrence and no convolution, in order for the model to make use of the\norder of the sequence, we must inject some information about the relative or absolute position of the\ntokens in the sequence.",
-    "to the\nmask tokens are fed into an output softmax over\nthe vocabulary, as in a standard LM.",
-    "For prediction, we\ncompare the score of the no-answer span: snull =\nS\u00b7C + E\u00b7C to the score of the best non-null span\n12The TriviaQA data we used consists of paragraphs from\nTriviaQA-Wiki formed of the \ufb01rst 400 tokens in documents,\nthat contain at l"
+    "order of the sequence, we must inject some information about the relative or absolute position of the\ntokens in the sequence.",
+    "The probability space for the start and end\nanswer span positions is extended to include the\nposition of the [CLS] token.",
+    "For prediction, we\ncompare the score of the no-answer span: snull =\nS\u00b7C + E\u00b7C to the score of the best non-null span\n12The TriviaQA data we used consists of paragraphs from\nTriviaQA-Wiki formed of the \ufb01rst 400 tokens in documents,"
    ],
    "status": "answered"
   },
@@ -103,7 +104,7 @@
    "claims": [
     "We\ntrained the base models for a total of 100,000 steps or 12 hours.",
     "5.2 Hardware and Schedule\nWe trained our models on one machine with 8 NVIDIA P100 GPUs.",
-    "For our base models using\nthe hyperparameters described throughout the paper, each training step took abou"
+    "For our base models using\nthe hyperparameters described throughout the paper, each training step took about 0.4 seconds."
    ],
    "status": "answered"
   },
@@ -113,8 +114,8 @@
    "evidence_in_retrieval": false,
    "evidence_in_answer": false,
    "claims": [
-    "We employ a residual connection [11] around each of\nthe two sub-layers, followed by layer normalization [1].",
-    "vard.edu/2018/04/03/attention.html\n3In all cases we set the feed-forward/\ufb01lter size to be 4H,\ni.e., 3072 for the H = 768 and 4096 for the H = 1024.",
+    "3.4 Embeddings and Softmax\nSimilarly to other sequence transduction models, we use learned embeddings to convert the input\ntokens and output tokens to vectors of dimension dmodel.",
+    "2http://nlp.seas.harvard.edu/2018/04/03/attention.html\n3In all cases we set the feed-forward/\ufb01lter size to be 4H,\ni.e., 3072 for the H = 768 and 4096 for the H = 1024.",
     "3.3 Position-wise Feed-Forward Networks\nIn addition to attention sub-layers, each of the layers in our encoder and decoder contains a fully\nconnected feed-forward network, which is applied to each position separately and identically."
    ],
    "status": "answered"
@@ -125,9 +126,9 @@
    "evidence_in_retrieval": false,
    "evidence_in_answer": false,
    "claims": [
-    "The\nmasked language model randomly masks some of\nthe tokens from the input, and the objective is to\npredict the original vocabulary id of the masked\narXiv:1810.04805v2  [cs.CL]  24 May 2019",
-    "ause random\nreplacement only occurs for 1.5% of all tokens\n(i.e., 10% of 15%), this does not seem to harm\nthe model\u2019s language understanding capability.",
-    "ning,\nthe masked LM only make predictions on 15% of\ntokens in each batch, which suggests that more\npre-training steps may be required for the model"
+    "The\nmasked language model randomly masks some of\nthe tokens from the input, and the objective is to\npredict the original vocabulary id of the masked",
+    "Compared to standard langauge model training,\nthe masked LM only make predictions on 15% of\ntokens in each batch, which suggests that more\npre-training steps may be required for the model",
+    "(i.e., 10% of 15%), this does not seem to harm\nthe model\u2019s language understanding capability."
    ],
    "status": "answered"
   },
@@ -137,9 +138,9 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "ence, which is done for the \u201cnext sentence pre-\ndiction\u201d task.",
-    "the masked language model, we also use\na \u201cnext sentence prediction\u201d task that jointly pre-\ntrains text-pair representations.",
-    "ils for BERT\nA.1 Illustration of the Pre-training Tasks\nWe provide examples of the pre-training tasks in\nthe following."
+    "Note that the purpose of the masking strategies\nis to reduce the mismatch between pre-training\nand \ufb01ne-tuning, as the [MASK] symbol never ap-\npears during the \ufb01ne-tuning stage.",
+    "A.1 Illustration of the Pre-training Tasks\nWe provide examples of the pre-training tasks in\nthe following.",
+    "In addi-\ntion to the masked language model, we also use\na \u201cnext sentence prediction\u201d task that jointly pre-\ntrains text-pair representations."
    ],
    "status": "answered"
   },
@@ -149,9 +150,9 @@
    "evidence_in_retrieval": false,
    "evidence_in_answer": false,
    "claims": [
-    "do not use traditional left-to-right or\nright-to-left language models to pre-train BERT.",
+    "ture differences, BERT and OpenAI GPT are \ufb01ne-\ntuning approaches, while ELMo is a feature-based\napproach.",
     "A distinctive feature of BERT is its uni\ufb01ed ar-\nchitecture across different tasks.",
-    "Instead, we pre-train BERT using two unsuper-\nvised tasks, described in this section."
+    "The most comparable existing pre-training\nmethod to BERT is OpenAI GPT, which trains a\nleft-to-right Transformer LM on a large text cor-\npus."
    ],
    "status": "answered"
   },
@@ -161,9 +162,9 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "the\nlargest Transformer we have found in the literature\nis (L=64, H=512, A=2) with 235M parameters\n(Al-Rfou et al., 2018).",
-    "Critically, however, the BERT Transformer uses\nbidirectional",
-    "By contrast, BERTBASE\ncontains 110M parameters and BERTLARGE con-\ntains 340M parameters."
+    "By contrast, BERTBASE\ncontains 110M parameters and BERTLARGE con-\ntains 340M parameters.",
+    "BERTBASE was chosen to have the same model",
+    "G Parameters\nOur RAG models contain the trainable parameters for the BERT-base query and document encoder of\nDPR, with 110M parameters each (although we do not train the document encoder ourselves) and\n406M trainable parameters from BART-large, 406M parameters, making a total of 626M trainable\n18"
    ],
    "status": "answered"
   },
@@ -173,33 +174,33 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "7For example, the BERT SQuAD model can be trained in\naround 30 minutes on a single Cloud TPU to achieve a Dev\nF1 score of 91.0%",
-    "uage processing\ntasks, including pushing the GLUE score to\n80.5% (7.7% point absolute improvement),\nMultiNLI accuracy to 86.7% (4.6% absolute\nimprovement), SQuAD v1.1 question answer-\ning Test F1 to 93.2 (1.5 point absolute im-\nprovement) and SQuAD v2.0 Test F1 to 83.1\n(5.1 point absolute improvemen",
-    "tuning data, we only lose 0.1-0.4 F1, still outper-\nforming all existing systems by a wide margin.12\n4.3 SQuAD"
+    "4.2 SQuAD v1.1\nThe Stanford Question Answering Dataset",
+    "System Dev Test\nEM F1 EM F1\nTop Leaderboard Systems (Dec 10th, 2018)\nHuman 86.3 89.0 86.9 89.5\n#1 Single - MIR-MRC (F-Net) - - 74.8 78.0\n#2 Single - nlnet - - 74.2 77.1\nPublished",
+    "BERTLARGE (Sgl.+TriviaQA) 84.2 91.1 85.1 91.8\nBERTLARGE (Ens.+TriviaQA) 86.2 92.2 87.4 93.2\nTable 2: SQuAD 1.1 results."
    ],
    "status": "answered"
   },
   {
    "question": "What batch size was used for pre-training?",
    "paper": "1810.04805",
-   "evidence_in_retrieval": false,
-   "evidence_in_answer": false,
+   "evidence_in_retrieval": true,
+   "evidence_in_answer": true,
    "claims": [
-    "yperparameters are\nthe same as in pre-training, with the exception of\nthe batch size, learning rate, and number of train-\ning epochs.",
-    "\u2022 GPT was trained for 1M steps with a batch\nsize of 32,000 words; BERT was trained for\n1M steps with a batch size",
-    "mixed results on the downstream task impact of\nincreasing the pre-trained bi-LM size from two\nto four layers and Melamud et al."
+    "A.3 Fine-tuning Procedure\nFor \ufb01ne-tuning, most model hyperparameters are\nthe same as in pre-training, with the exception of\nthe batch size, learning rate, and number of train-\ning epochs.",
+    "We train with batch size of 256 sequences (256\nsequences * 512 tokens = 128,000 tokens/batch)\nfor 1,000,000 steps, which is approximately 40\nepochs over the 3.3 billion word corpus.",
+    "Both of these prior works used a feature-\nbased approach \u2014 we hypothesize that when the"
    ],
    "status": "answered"
   },
   {
    "question": "What GLUE score did BERT large get?",
    "paper": "1810.04805",
-   "evidence_in_retrieval": false,
+   "evidence_in_retrieval": true,
    "evidence_in_answer": false,
    "claims": [
-    "The \u201cAverage\u201d column is slightly different\nthan the of\ufb01cial GLUE score, since we exclude the problematic WNLI set.8 BERT and OpenAI GPT are single-\nmodel, single task.",
-    "For the largest and most widely\nreported GLUE task, MNLI, BERT obtains a 4.6%\nabsolute accuracy improvement.",
-    "On the of\ufb01cial\nGLUE leaderboard10, BERTLARGE obtains a score\nof 80.5, compared to OpenAI GPT, which obtains\n72.8 as of"
+    "On the of\ufb01cial\nGLUE leaderboard10, BERTLARGE obtains a score",
+    "GLUE leaderboard10, BERTLARGE obtains a score\nof 80.5, compared to OpenAI GPT, which obtains\n72.8 as of the date of writing.",
+    "For the largest and most widely\nreported GLUE task, MNLI, BERT obtains a 4.6%\nabsolute accuracy improvement."
    ],
    "status": "answered"
   },
@@ -209,9 +210,9 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "Unfortunately,\nstandard conditional language models can only be\ntrained left-to-right or ri",
-    "xt-only model which\nis trained using a standard Left-to-Right (LTR)\nLM, rather than an MLM.",
-    "age models can only be\ntrained left-to-right or right-to-left, since bidirec-\ntional conditioning would allow each word to in-\ndirectly \u201csee itself\u201d, and the model could trivially\npredict the target word in a multi-layered context."
+    "Unfortunately,\nstandard conditional language models can only be\ntrained left-to-right or right-to-left, since bidirec-\ntional conditioning would allow each word to in-\ndirectly \u201csee itself\u201d, and the model could trivially",
+    "able to believe that a deep bidirectional model is\nstrictly more powerful than either a left-to-right\nmodel or the shallow concatenation of a left-to-\nright and a right-to-left model.",
+    "(2018), we do not use traditional left-to-right or\nright-to-left language models to pre-train BERT."
    ],
    "status": "answered"
   },
@@ -229,9 +230,9 @@
    "evidence_in_retrieval": false,
    "evidence_in_answer": false,
    "claims": [
-    "non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural\nretriever.",
-    "pre-trained seq2seq model and the non-parametric memory is a dense\nvector index of Wikipedia, accessed with a pre-trained neural retriever.",
-    "The non-parametric memory index does not consist of trainable parameters, but does consists of 21M\n728 dimensional vectors, consisting of 15.3B values."
+    "We refer to the document index as the non-parametric memory.",
+    "The non-parametric memory index does not consist of trainable parameters, but does consists of 21M\n728 dimensional vectors, consisting of 15.3B values.",
+    "Index hot-swapping An advantage of non-parametric memory models like RAG is that knowledge\ncan be easily updated at test time."
    ],
    "status": "answered"
   },
@@ -241,9 +242,9 @@
    "evidence_in_retrieval": false,
    "evidence_in_answer": false,
    "claims": [
-    "In these cases, once retrieval had collapsed, the generator would learn to ignore the documents,\nand the RAG model would perform equivalently to BART.",
-    "We introduce RAG models where the parametric\nmemory is a pre-trained seq2seq model and the non-parametric m",
-    "This allows the generator to choose content from several\ndocuments when producing an answer."
+    "We explore RAG models, which use the input sequence x to retrieve text documents z and use them\nas additional context when generating the target sequence y.",
+    "distributions over text passages given a query x and (ii) a generator p\u03b8(yi|x,z,y1:i\u22121) parametrized\n1Code to run experiments with RAG has been open-sourced as part of the HuggingFace Transform-\ners Library [66] and can be found at https://github.com/huggingface/transformers/blob/master/\nexamples/rag/.",
+    "An interactive demo of RAG models can be found at https://huggingface.co/rag/\n2"
    ],
    "status": "answered"
   },
@@ -253,9 +254,9 @@
    "evidence_in_retrieval": false,
    "evidence_in_answer": false,
    "claims": [
-    "RAG compares favourably to the DPR QA system, which use",
-    "g 50 retrieved documents, and we use the\nThorough Decoding approach since answers are generally short.",
-    "It is worth noting that RAG\u2019s\nretriever is initialized using DPR\u2019s retriever, which uses retrieval supervision on Natural Questions\nand TriviaQA."
+    "We explore RAG models, which use the input sequence x to retrieve text documents z and use them\nas additional context when generating the target sequence y.",
+    "It is worth noting that RAG\u2019s\nretriever is initialized using DPR\u2019s retriever, which uses retrieval supervision on Natural Questions\nand TriviaQA.",
+    "RAG compares favourably to the DPR QA system, which uses a BERT-based \u201ccross-\nencoder\u201d to re-rank documents, along with an extractive reader."
    ],
    "status": "answered"
   },
@@ -266,8 +267,8 @@
    "evidence_in_answer": true,
    "claims": [
     "For query x, we use\nMaximum Inner Product Search (MIPS) to \ufb01nd the top-K documents zi.",
-    "Calculating\ntop-k(p\u03b7(\u00b7|x)), the list of k documents z with highest prior probability p\u03b7(z|x), is a Maximum Inner\nProduct Search (MIPS) problem, which can be approximately solved in sub-l",
-    "t doing Maximum Inner Product Search\nwith FAISS is suf\ufb01ciently fast on CPU, so we store document index vectors on CPU, requiring \u223c 100\nGB of CPU memory for all of Wikipedia."
+    "Calculating\ntop-k(p\u03b7(\u00b7|x)), the list of k documents z with highest prior probability p\u03b7(z|x), is a Maximum Inner\nProduct Search (MIPS) problem, which can be approximately solved in sub-linear time [23].",
+    "We \ufb01nd that doing Maximum Inner Product Search\nwith FAISS is suf\ufb01ciently fast on CPU, so we store document index vectors on CPU, requiring \u223c 100\nGB of CPU memory for all of Wikipedia."
    ],
    "status": "answered"
   },
@@ -278,8 +279,8 @@
    "evidence_in_answer": true,
    "claims": [
     "We consider four popular open-domain QA datasets: Natural\nQuestions (NQ) [29], TriviaQA (TQA) [24].",
-    "We report our results using the datasets splits used in DPR [26], which are\nconsistent with common practice in Open-domain QA.",
-    "TriviaQA Evaluation setups The open-domain QA community customarily uses public develop-\nment datasets as test datasets, as test data for QA datasets is often restricted and dedicated to rea"
+    "TriviaQA Evaluation setups The open-domain QA community customarily uses public develop-\nment datasets as test datasets, as test data for QA datasets is often restricted and dedicated to reading",
+    "The best performing \"closed-book\" (parametric only) open-domain QA model is T5-11B\nwith 11 Billion trainable parameters."
    ],
    "status": "answered"
   },
@@ -289,9 +290,9 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "yi|x,z,y1:i\u22121)\nRAG-Token Model In the RAG-Token model we can draw a different latent document for each\ntarget token and marginalize accordingly.",
-    "The second approach, RAG-Token, can predict each target token based\non a different d",
-    "In one approach, RAG-Sequence, the model uses the same document\nto predict each target token."
+    "Doc 5\nFigure 2: RAG-Token document posterior p(zi|x,yi,y\u2212i) for each generated token for input \u201cHem-\ningway\" for Jeopardy generation with 5 retrieved documents.",
+    "top K documents are retrieved using the retriever, and the generator produces the output sequence\nprobability for each document, which are then marginalized,\npRAG-Sequence(y|x) \u2248\n\u2211\nz\u2208top-k(p(\u00b7|x))\np\u03b7(z|x)p\u03b8(y|x,z) =\n\u2211\nz\u2208top-k(p(\u00b7|x))\np\u03b7(z|x)\nN\u220f\ni\np\u03b8(yi|x,z,y1:i\u22121)\nRAG-Token Model In the RAG-Token model we can draw a different latent document for each\ntarget token and marginalize accordingly.",
+    "The second approach, RAG-Token, can predict each target token based\non a different document."
    ],
    "status": "answered"
   },
@@ -301,9 +302,9 @@
    "evidence_in_retrieval": false,
    "evidence_in_answer": false,
    "claims": [
-    "With PaLM-8/62B, prompting ReAct\nperforms worst",
-    "To prompt ReAct, we randomly annotate three trajectories\nfrom the training set for each task type, where each trajectory includes sparse thoughts that (1)\ndecompose the goal, (2) track subgoal completion, (3) determine the next subgoal, and (4) reason via\ncommonsense where to \ufb01nd an object and",
-    "ReAct performs best for \ufb01ne-tuning Figure 3 shows the scaling effect of prompting/\ufb01netuning\nfour methods (Standard, CoT, Act, ReAct) on HotpotQA."
+    "In this work, we present ReAct, a general paradigm to combine reasoning and acting with language\nmodels for solving diverse language reasoning and decision making tasks (Figure 1).",
+    "ReAct\nprompts LLMs to generate both verbal reasoning traces and actions pertaining to a task in an",
+    "To prompt ReAct, we randomly annotate three trajectories\nfrom the training set for each task type, where each trajectory includes sparse thoughts that (1)\ndecompose the goal, (2) track subgoal completion, (3) determine the next subgoal, and (4) reason via\ncommonsense where to \ufb01nd an object and what to do with it."
    ],
    "status": "answered"
   },
@@ -313,9 +314,9 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "Published as a conference paper at ICLR 2023\nWe conduct empirical evaluations of ReAct and state-of-the-art baselines on four diverse benchmarks:\nquestion answering (HotPotQA, Yang et al., 2018), fact veri\ufb01cation (Fever, Thorne et al., 2018),\ntext-based game (ALFWorld, Shridhar et al., 2020b), and w",
-    "Natural Questions: a Benchmark for Ques-\ntion Answering Research.",
-    "nts across diverse benchmarks to showcase the advantage of ReAct in a\nfew-shot learning setup over prior approaches that perform either reasoning or action generation in\nisolation; (3) we present systematic ablations and analysis to understand the importance of acting in\nreasoning tasks, and reasoni"
+    "Published as a conference paper at ICLR 2023\nWe conduct empirical evaluations of ReAct and state-of-the-art baselines on four diverse benchmarks:\nquestion answering (HotPotQA, Yang et al., 2018), fact veri\ufb01cation (Fever, Thorne et al., 2018),\ntext-based game (ALFWorld, Shridhar et al., 2020b), and webpage navigation (WebShop, Yao\net al., 2022).",
+    "Concretely, on question\nanswering (HotpotQA) and fact veri\ufb01cation (Fever), ReAct overcomes prevalent\nissues of hallucination and error propagation in chain-of-thought reasoning by\ninteracting with a simple Wikipedia API, and generating human-like task-solving\ntrajectories that are more interpretable than baselines without reasoning traces.",
+    "Only ReAct is\nable to obtain the up-to-date answer thanks to real-world web interaction plus reasoning."
    ],
    "status": "answered"
   },
@@ -325,57 +326,57 @@
    "evidence_in_retrieval": true,
    "evidence_in_answer": true,
    "claims": [
-    "Furthermore, on two interactive decision making benchmarks (ALFWorld and\nWebShop), ReAct outperforms imitation and reinforcement learning",
-    "interactive decision making, their\nabilities for reasoning (e.g.",
-    "4 DECISION MAKING TASKS\nWe also test ReAct on two language-based interactive decision-making tasks, ALFWorld and\nWebShop, both of which feature complex environments that require agents to act over long horizons\nwith sparse rewards, warranting the need for reasoning to act a"
+    "4 DECISION MAKING TASKS\nWe also test ReAct on two language-based interactive decision-making tasks, ALFWorld and",
+    "Furthermore, on two interactive decision making benchmarks (ALFWorld and\nWebShop), ReAct outperforms imitation and reinforcement learning methods by\nan absolute success rate of 34% and 10% respectively, while being prompted with\nonly one or two in-context examples.",
+    "We also test ReAct on two language-based interactive decision-making tasks, ALFWorld and\nWebShop, both of which feature complex environments that require agents to act over long horizons\nwith sparse rewards, warranting the need for reasoning to act and explore effectively."
    ],
    "status": "answered"
   },
   {
    "question": "What Wikipedia API actions can the agent take?",
    "paper": "2210.03629",
-   "evidence_in_retrieval": false,
-   "evidence_in_answer": false,
+   "evidence_in_retrieval": true,
+   "evidence_in_answer": true,
    "claims": [
-    "Action Space We design a simple Wikipedia web API with three types of actions to support\ninteractive inform",
-    "A task instance can have more than 50 locations and take an",
-    "in Figure 1(1d), by interacting with a Wikipedia API, ReAct is able to\nretrieve information to support reasoning, while also use reasoning to target what to retrieve next,\ndemonstrating a synergy of reasoning and acting."
+    "As shown in Figure 1(1d), by interacting with a Wikipedia API, ReAct is able to",
+    "Action Space We design a simple Wikipedia web API with three types of actions to support\ninteractive information retrieval: (1) search[entity], which returns the \ufb01rst 5 sentences from",
+    "humans can also control or correct the agent behavior on the go by thought editing, as shown in\nFigure 5 in Section 4."
    ],
    "status": "answered"
   },
   {
    "question": "Which language model was used for the prompting experiments?",
    "paper": "2210.03629",
-   "evidence_in_retrieval": false,
+   "evidence_in_retrieval": true,
    "evidence_in_answer": false,
    "claims": [
-    "Least-to-most prompting enables complex reasoning in\nlarge language models, 2022.",
-    "This indicates ReAct prompting is effective\nacross different large language models on different tasks.",
-    "endix C, additional\nexperiments using GPT-3 (Brown et al., 2020) in Appendix A.1, and associated GPT-3 ReAct\nprompting code at https://anonymous.4open.science/r/ReAct-2268/."
+    "We run additional GPT-3 (Brown et al., 2020) experiments to con\ufb01rm ReAct prompting performance\nis general across different large language models.",
+    "To increase reproducibility, we have included all used prompts in Appendix C, additional\nexperiments using GPT-3 (Brown et al., 2020) in Appendix A.1, and associated GPT-3 ReAct\nprompting code at https://anonymous.4open.science/r/ReAct-2268/.",
+    "ETHICS STATEMENT\nReAct prompts large language models to generate more human interpretable, diagnosable, and"
    ],
    "status": "answered"
   },
   {
    "question": "How much did ReAct improve over imitation learning?",
    "paper": "2210.03629",
-   "evidence_in_retrieval": false,
-   "evidence_in_answer": false,
+   "evidence_in_retrieval": true,
+   "evidence_in_answer": true,
    "claims": [
-    "WebShop, two or even one-shot ReAct prompting is able\nto outperform imitation or reinforcement learning methods trained with 103 \u223c 105 task instances,\nwith an absolute improvement of 34% and 10% in success rates respectively.",
-    "asoning, ReAct achieves signi\ufb01cantly better performance, with an absolute 10%\nimprovement over the previous best success rate.",
-    "h 1,012 human annotated trajectories, and a imitation + reinforcement learning (IL + RL)\nmethod additionally trained with 10,587 training instructions."
+    "On ALFWorld and WebShop, two or even one-shot ReAct prompting is able\nto outperform imitation or reinforcement learning methods trained with 103 \u223c 105 task instances,\nwith an absolute improvement of 34% and 10% in success rates respectively.",
+    "Furthermore, on two interactive decision making benchmarks (ALFWorld and\nWebShop), ReAct outperforms imitation and reinforcement learning methods by\nan absolute success rate of 34% and 10% respectively, while being prompted with\nonly one or two in-context examples.",
+    "trained with 1,012 human annotated trajectories, and a imitation + reinforcement learning (IL + RL)\nmethod additionally trained with 10,587 training instructions."
    ],
    "status": "answered"
   },
   {
    "question": "What problems of chain-of-thought does ReAct address?",
    "paper": "2210.03629",
-   "evidence_in_retrieval": false,
+   "evidence_in_retrieval": true,
    "evidence_in_answer": false,
    "claims": [
-    "Concretely, on question\nanswering (HotpotQA) and fact veri\ufb01cation (Fever), ReAct overcomes prevalent\nissues of hallucination and error propagation in chain-of-thought reasoning by\ninteracting with a simple Wikipedia API, and gener",
-    "On ALFWorld and WebShop, two or even one-shot ReAct prompting is",
-    "s Figure 1(1a-1c)): (a) Standard prompting (Standard), which removes all thoughts,\nactions, observations in ReAct trajectories."
+    "Concretely, on question\nanswering (HotpotQA) and fact veri\ufb01cation (Fever), ReAct overcomes prevalent\nissues of hallucination and error propagation in chain-of-thought reasoning by\ninteracting with a simple Wikipedia API, and generating human-like task-solving\ntrajectories that are more interpretable than baselines without reasoning traces.",
+    "The best approach overall is a combination of ReAct\nand CoT that allows for the use of both internal knowledge and externally obtained information\nduring reasoning.",
+    "However, this \u201cchain-of-thought\u201d reasoning is a static black box, in that the model uses\nits own internal representations to generate thoughts and is not grounded in the external world,\nwhich limits its ability to reason reactively or update its knowledge."
    ],
    "status": "answered"
   },
@@ -418,9 +419,9 @@
    "question": "How does a microwave oven heat food?",
    "abstained": false,
    "claims": [
-    "a countertop 2, a countertop 1, a drawer 3, a drawer 2, a drawer 1, a\nfridge 1, a garbagecan 1, a microwave 1, a shelf 3, a shelf 2, a shelf 1, a sinkbasin\n1, a stoveburner 4, a stoveburner 3, a stoveburner 2, a stoveburner 1, and a toaster\n1.",
-    "3, a countertop 2, a countertop 1, a drawer 3, a drawer 2, a drawer 1, a\nfridge 1, a garbagecan 1, a microwave 1, a shelf 3, a shelf 2, a shelf 1, a sinkbasin\n1, a stoveburner 4, a stoveburner 3, a stoveburner 2, a stoveburner 1, and a toaster\n1.",
-    "op 3, a countertop 2, a countertop 1, a drawer 3, a drawer 2, a drawer 1, a\nfridge 1, a garbagecan 1, a microwave 1, a shelf 3, a shelf 2, a shelf 1, a sinkbasin\n1, a stoveburner 4, a stoveburner 3, a stoveburner 2, a stoveburner 1, and a toaster\n1."
+    "countertop 3, a countertop 2, a countertop 1, a drawer 3, a drawer 2, a drawer 1, a\nfridge 1, a garbagecan 1, a microwave 1, a shelf 3, a shelf 2, a shelf 1, a sinkbasin\n1, a stoveburner 4, a stoveburner 3, a stoveburner 2, a stoveburner 1, and a toaster\n1.",
+    "countertop 3, a countertop 2, a countertop 1, a drawer 3, a drawer 2, a drawer 1, a\nfridge 1, a garbagecan 1, a microwave 1, a shelf 3, a shelf 2, a shelf 1, a sinkbasin\n1, a stoveburner 4, a stoveburner 3, a stoveburner 2, a stoveburner 1, and a toaster\n1.",
+    "countertop 3, a countertop 2, a countertop 1, a drawer 3, a drawer 2, a drawer 1, a\nfridge 1, a garbagecan 1, a microwave 1, a shelf 3, a shelf 2, a shelf 1, a sinkbasin\n1, a stoveburner 4, a stoveburner 3, a stoveburner 2, a stoveburner 1, and a toaster\n1."
    ]
   },
   {
@@ -442,9 +443,9 @@
    "question": "How do I unclog a kitchen sink?",
    "abstained": false,
    "claims": [
-    "Next, I need to go to sink",
-    "Now I take a knife (1).",
-    "Next, I need to put it"
+    "> think: Now I take a knife (1).",
+    "> think: Now I clean a knife (1).",
+    "Next, I need to go to sinkbasin (1) and clean it."
    ]
   },
   {

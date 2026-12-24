@@ -187,6 +187,19 @@ class ExtractiveTests(unittest.TestCase):
         r = extractive('what is the', P)
         self.assertEqual(r.status, 'abstained')
 
+    def test_better_ranked_passage_wins_a_tie(self):
+        same = 'Shipping is free for orders over fifty dollars today.'
+        r = extractive('shipping orders', ['Unrelated words here.', same, same], max_claims=1)
+        self.assertEqual(r.status, 'answered')
+        self.assertEqual(r.claims[0]['source'], 2)   # the better-ranked of the two
+
+    def test_the_prior_does_not_override_a_clearly_better_sentence(self):
+        weak = 'Shipping is mentioned in passing here.'
+        strong = 'Shipping orders over fifty dollars are free and ship within one day.'
+        r = extractive('shipping orders fifty dollars', [weak, strong], max_claims=1)
+        self.assertEqual(r.status, 'answered')
+        self.assertEqual(r.claims[0]['source'], 2)
+
     def test_max_claims_caps_output(self):
         r = extractive('shipping refunds orders payment', P, max_claims=1)
         self.assertEqual(len(r.claims), 1)

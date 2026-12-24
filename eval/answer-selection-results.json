@@ -1,0 +1,14 @@
+{
+ "questions": 31,
+ "questions_past_gate": 29,
+ "evidence_in_retrieval": 20,
+ "evidence_in_answer": {
+  "baseline": 15,
+  "prior": 16,
+  "idf": 16,
+  "ce": 16
+ },
+ "chunk": 400,
+ "k": 3,
+ "note": "Four selection strategies over the same retrieved passages; they differ by at most one question, so selection scoring is not the bottleneck on this corpus."
+}

@@ -172,13 +172,20 @@ def extractive(question, passages, *, max_claims=3):
         return Grounded('abstained')
     scored = []
     for pi, passage in enumerate(passages):
+        # Passages arrive best-ranked first, so a sentence from an earlier passage
+        # wins a tie. The bonus is small (1.0, 0.87, 0.77, ...): it breaks ties
+        # using the ranking the retriever already computed, and a clearly better
+        # sentence further down still wins. Measured effect: one question in 31,
+        # which is noise (see eval/selection_eval.py).
+        rank_bonus = 1.0 / (1.0 + 0.15 * pi)
         for si, sentence in enumerate(_sentences(passage)):
             words = sentence.split()
             if not MIN_QUOTE_WORDS <= len(words) <= MAX_SENTENCE_WORDS:
                 continue
             overlap = len(qterms & set(tokenize(sentence)))
             if overlap:
-                scored.append((-overlap / math.sqrt(len(words)), pi, si, sentence.strip()))
+                score = overlap / math.sqrt(len(words)) * rank_bonus
+                scored.append((-score, pi, si, sentence.strip()))
     scored.sort()
     claims = [{'text': s, 'source': pi + 1, 'quote': s}
               for _, pi, _, s in scored[:max_claims]]
