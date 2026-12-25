@@ -6,9 +6,11 @@
   "baseline": 15,
   "prior": 16,
   "idf": 16,
-  "ce": 16
+  "pairs": 16,
+  "ce": 16,
+  "passages": 20
  },
  "chunk": 400,
  "k": 3,
- "note": "Four selection strategies over the same retrieved passages; they differ by at most one question, so selection scoring is not the bottleneck on this corpus."
+ "note": "Selection strategies over the same retrieved passages. Sentence scoring variants differ by at most one question; quoting two adjacent sentences adds nothing on this corpus; quoting whole passages is the ceiling and equals the retrieval number, which is the excerpt the app already shows."
 }

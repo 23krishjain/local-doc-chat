@@ -71,6 +71,44 @@ def lexical_claims(question, passages, *, idf=False, prior=False, max_claims=3):
     return [s for _, _, s in scored[:max_claims]]
 
 
+def pair_claims(question, passages, *, max_claims=3, max_words=100):
+    """Sentence spans and two-adjacent-sentence spans, scored lexically."""
+    qterms = set(tokenize(question))
+    scored = []
+    for pi, passage in enumerate(passages):
+        spans, start = [], 0
+        for i, ch in enumerate(passage):
+            if ch in '.!?' and (i + 1 == len(passage) or passage[i + 1].isspace()):
+                spans.append((start, i + 1))
+                start = i + 1
+        if start < len(passage):
+            spans.append((start, len(passage)))
+        units = list(spans) + [(spans[i][0], spans[i + 1][1]) for i in range(len(spans) - 1)]
+        for a, b in units:
+            text = passage[a:b].strip()
+            words = text.split()
+            if not MIN_QUOTE_WORDS <= len(words) <= max_words:
+                continue
+            overlap = len(qterms & set(tokenize(text)))
+            if overlap:
+                scored.append((-overlap / math.sqrt(len(words)), pi, a, b, text))
+    scored.sort()
+    chosen, taken = [], []
+    for _, pi, a, b, text in scored:
+        if any(pi == qpi and a < qb and qa < b for qpi, qa, qb in taken):
+            continue
+        chosen.append(text)
+        taken.append((pi, a, b))
+        if len(chosen) == max_claims:
+            break
+    return chosen
+
+
+def passage_claims(question, passages, *, max_claims=3):
+    """The ceiling: quote the retrieved passages themselves, best-ranked first."""
+    return [p for p in passages[:max_claims] if p.strip()]
+
+
 def ce_claims(question, passages, scorer, max_claims=3):
     pool = candidates(passages)
     if not pool:
@@ -100,7 +138,7 @@ def main():
     scorer = CrossEncoder(cache_dir=a.cache_dir).scores
 
     answerable = json.loads((root / 'eval/hybrid_cases.json').read_text())
-    hits = {'baseline': 0, 'prior': 0, 'idf': 0, 'ce': 0}
+    hits = {'baseline': 0, 'prior': 0, 'idf': 0, 'pairs': 0, 'ce': 0, 'passages': 0}
     retrieval_hits = gated = 0
     for pid, question, evidence in answerable:
         matches = index.search(question, k=a.k, method='hybrid', rerank=scorer,
@@ -116,15 +154,21 @@ def main():
                              ('idf', {'idf': True, 'prior': True})):
             if any(wanted in norm(c) for c in lexical_claims(question, passages, **kwargs)):
                 hits[name] += 1
+        if any(wanted in norm(c) for c in pair_claims(question, passages)):
+            hits['pairs'] += 1
         if any(wanted in norm(c) for c in ce_claims(question, passages, scorer)):
             hits['ce'] += 1
+        if any(wanted in norm(c) for c in passage_claims(question, passages)):
+            hits['passages'] += 1
 
     summary = {'questions': len(answerable), 'questions_past_gate': gated,
                'evidence_in_retrieval': retrieval_hits,
                'evidence_in_answer': hits, 'chunk': a.chunk, 'k': a.k,
-               'note': ('Four selection strategies over the same retrieved passages; they '
-                        'differ by at most one question, so selection scoring is not the '
-                        'bottleneck on this corpus.')}
+               'note': ('Selection strategies over the same retrieved passages. Sentence '
+                        'scoring variants differ by at most one question; quoting two '
+                        'adjacent sentences adds nothing on this corpus; quoting whole '
+                        'passages is the ceiling and equals the retrieval number, which is '
+                        'the excerpt the app already shows.')}
     Path(a.out).write_text(json.dumps(summary, indent=1) + '\n')
     print(json.dumps(summary, indent=1))
 

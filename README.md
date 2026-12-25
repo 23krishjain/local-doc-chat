@@ -370,7 +370,15 @@ whether that gap is a scoring problem, over the same retrieved passages:
 | plus rarity weighting of query terms | 16/31 |
 | candidate sentences scored by the cross-encoder | 16/31 |
 
-All four land within one question, which is noise on 31 questions. So selection
+A fifth idea, letting a claim span two adjacent sentences, also scored 16/31, and
+quoting the retrieved passages themselves (what the app already shows as the
+excerpt) scores 20/31, exactly the retrieval number. That makes 20 the ceiling for
+this composer and 16 its limit: five ways of choosing sentences all land on the
+same number, so the remaining gap is the price of quoting one sentence instead of
+a passage, not a tuning problem. `docs/day-27` has the full table.
+
+All four of the sentence-level strategies land within one question, which is noise
+on 31 questions. So selection
 scoring is not the bottleneck: the remaining misses are answers whose number sits
 in a neighbouring sentence or a table row, and reordering the candidates the
 composer already has cannot reach them. The passage-rank bonus is shipped anyway
